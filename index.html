@@ -26,6 +26,9 @@
       <button class="nav-btn active" id="tabNavControl" type="button">
         <i class="bi bi-sliders me-1"></i> Control
       </button>
+      <button class="nav-btn" id="tabNavCV" type="button">
+        <i class="bi bi-camera-video me-1"></i> Gestos CV
+      </button>
       <button class="nav-btn" id="tabNavMonitoreo" type="button">
         <i class="bi bi-activity me-1"></i> Monitoreo
       </button>
@@ -775,6 +778,198 @@
               </div>
             </div>
           </section>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- VISTA 4: LABORATORIO CV (MEDIAPIPE HAND LANDMARKER · 2 MANOS)     -->
+    <!-- ================================================================= -->
+    <div id="viewGestosCV" class="d-none">
+      <div class="cv-shell">
+        <div class="cv-scroll-body">
+
+          <div id="cvStatusGuardAlert" class="alert alert-warning py-1 px-2 mb-2 small d-none" role="alert"></div>
+
+          <div class="row g-2 align-items-stretch">
+            <!-- COLUMNA IZQUIERDA: CÁMARA + CANVAS + CONTROLES DE SEGURIDAD -->
+            <div class="col-12 col-lg-7 d-flex flex-column gap-2">
+              <div class="cv-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-dark border border-info text-info" style="font-size:0.62rem;">
+                      <i class="bi bi-shield-lock me-1"></i>Procesamiento Local · Sin grabación ni envío de video
+                    </span>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 font-monospace" style="font-size:0.65rem;">
+                    <span id="cvBadgeFps" class="badge bg-dark border border-secondary text-light">0 FPS</span>
+                    <span id="cvBadgeHands" class="badge bg-dark border border-secondary text-info">0 manos</span>
+                    <span id="cvBadgeMode" class="badge bg-secondary">SIMULACIÓN (DESARMADO)</span>
+                  </div>
+                </div>
+
+                <div class="cv-video-stage">
+                  <video id="cvVideoPreview" class="cv-video-mirrored" autoplay muted playsinline></video>
+                  <canvas id="cvOverlayCanvas" class="cv-overlay-canvas"></canvas>
+                  <div id="cvStagePlaceholder" class="cv-stage-placeholder">
+                    <i class="bi bi-camera-video-off fs-2 text-info mb-1"></i>
+                    <div class="small fw-bold text-light">Cámara inactiva</div>
+                    <div class="text-secondary" style="font-size:0.68rem;">Pulsa "Iniciar cámara" para detectar 21 puntos por mano en tu navegador.</div>
+                  </div>
+                </div>
+
+                <!-- BOTONERA PRINCIPAL -->
+                <div class="d-flex flex-wrap gap-1 mt-2 align-items-center">
+                  <button id="btnCvStartCam" type="button" class="btn btn-info btn-sm fw-bold text-dark">
+                    <i class="bi bi-camera-video-fill me-1"></i>Iniciar cámara
+                  </button>
+                  <button id="btnCvStopCam" type="button" class="btn btn-outline-secondary btn-sm" disabled>
+                    <i class="bi bi-stop-circle me-1"></i>Cerrar cámara
+                  </button>
+                  <button id="btnCvCalibrate" type="button" class="btn btn-outline-warning btn-sm" disabled>
+                    <i class="bi bi-bullseye me-1"></i>Calibrar
+                  </button>
+                  <button id="btnCvResetCal" type="button" class="btn btn-outline-light btn-sm">
+                    Reset calib.
+                  </button>
+                  <button id="btnCvEmergencyStop" type="button" class="btn btn-danger btn-sm fw-bold ms-auto" title="Atajo: Espacio o Escape">
+                    <i class="bi bi-exclamation-octagon-fill me-1"></i>DETENER
+                  </button>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top border-secondary border-opacity-25">
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Modo de operación CV">
+                    <button id="btnCvModeSim" type="button" class="btn btn-outline-info active">Simulación Local</button>
+                    <button id="btnCvModeLive" type="button" class="btn btn-outline-danger" disabled>Envío Real (AWS)</button>
+                  </div>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="chkCvArmed">
+                    <label class="form-check-label small text-light fw-bold" for="chkCvArmed">Armar envío de gestos</label>
+                  </div>
+                </div>
+                <div id="cvCalibInfo" class="text-secondary mt-1 font-monospace" style="font-size:0.64rem;">
+                  Centro neutro: sin calibrar (valores base) · Atajo teclado: Espacio / Esc = DETENER
+                </div>
+              </div>
+
+              <!-- GUÍA RÁPIDA DE GESTOS -->
+              <div class="cv-card">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small fw-bold text-info text-uppercase" style="font-size:0.68rem;">
+                    <i class="bi bi-hand-index-thumb me-1"></i>Tabla de Gestos (2 Manos · Umbrales Ajustables)
+                  </span>
+                </div>
+                <div class="table-responsive">
+                  <table class="table table-dark table-sm align-middle mb-0" style="font-size:0.66rem;">
+                    <thead>
+                      <tr class="text-secondary">
+                        <th>Mano</th>
+                        <th>Gesto / Geometría</th>
+                        <th>Comando RDS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td class="text-info fw-bold">Ambas / Cualquiera</td><td>Puño cerrado (0 dedos) o conflicto</td><td class="text-danger fw-bold">DETENER (Prioritario)</td></tr>
+                      <tr><td class="text-info">Izquierda</td><td>Palma abierta en centro calibrado / arriba / abajo</td><td>NEUTRO / AVANZAR / RETROCEDER</td></tr>
+                      <tr><td class="text-info">Izquierda</td><td>Palma abierta inclinada izq / der (±24°, zona muerta 14°)</td><td>GIRAR_IZQUIERDA / GIRAR_DERECHA</td></tr>
+                      <tr><td class="text-warning">Derecha</td><td>Pinza pulgar (4)–índice (8) ≤ 0.38 · Solo índice</td><td>BAJAR_GARRA / SUBIR_GARRA</td></tr>
+                      <tr><td class="text-warning">Derecha</td><td>2 dedos (índice+medio) · 3 dedos · 4 dedos (sin pulgar)</td><td>CABINA_IZQ / CABINA_DER / LUZ</td></tr>
+                      <tr><td class="text-warning">Derecha</td><td>Solo pulgar · Pulgar+meñique (Shaka) · Índice+meñique</td><td>SONIDO / VELOCIDAD / DEMO_AUTO</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: TELEMETRÍA SEPARADA + AJUSTES + CONSOLA ACOTADA -->
+            <div class="col-12 col-lg-5 d-flex flex-column gap-2">
+              <div class="cv-card">
+                <div class="small fw-bold text-info text-uppercase mb-1" style="font-size:0.68rem;">
+                  <i class="bi bi-diagram-3 me-1"></i>Trazabilidad en Tiempo Real
+                </div>
+                <div class="cv-telemetry-grid">
+                  <div class="cv-tele-box">
+                    <div class="cv-tele-label">1. Gesto detectado</div>
+                    <div id="cvOutGesture" class="cv-tele-val text-info">CÁMARA_DETENIDA</div>
+                    <div id="cvOutHandedness" class="cv-tele-sub">Izq: -- | Der: --</div>
+                    <div id="cvOutHeuristic" class="cv-tele-sub">Score heurístico: --</div>
+                  </div>
+                  <div class="cv-tele-box">
+                    <div class="cv-tele-label">2. Comando solicitado</div>
+                    <div id="cvOutRequestedCmd" class="cv-tele-val text-warning">Ninguno</div>
+                    <div id="cvOutRequestedMeta" class="cv-tele-sub">Desarmado · Sin envío</div>
+                  </div>
+                  <div class="cv-tele-box">
+                    <div class="cv-tele-label">3. Aceptación HTTP REST</div>
+                    <div id="cvOutHttpStatus" class="cv-tele-val text-light">Sin solicitudes enviadas</div>
+                    <div id="cvOutHttpDetail" class="cv-tele-sub">Modo simulación local activo</div>
+                  </div>
+                  <div class="cv-tele-box">
+                    <div class="cv-tele-label">4. Último evento WSS recibido</div>
+                    <div id="cvOutWsEvent" class="cv-tele-val text-success">Sin eventos recibidos</div>
+                    <div id="cvOutWsDetail" class="cv-tele-sub">Confirmación de canal WSS (no movimiento físico)</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PARÁMETROS AJUSTABLES -->
+              <div class="cv-card">
+                <div class="small fw-bold text-warning text-uppercase mb-1" style="font-size:0.68rem;">
+                  <i class="bi bi-sliders2 me-1"></i>Parámetros y Umbrales Ajustables
+                </div>
+                <div class="row g-2" style="font-size:0.66rem;">
+                  <div class="col-6">
+                    <label for="rngCvConfirmMs" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Estabilidad</span><strong id="valCvConfirmMs" class="text-info">250 ms</strong>
+                    </label>
+                    <input id="rngCvConfirmMs" type="range" class="form-range" min="100" max="700" step="10" value="250">
+                  </div>
+                  <div class="col-6">
+                    <label for="rngCvLossStopMs" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Pérdida → STOP</span><strong id="valCvLossStopMs" class="text-danger">200 ms</strong>
+                    </label>
+                    <input id="rngCvLossStopMs" type="range" class="form-range" min="100" max="700" step="10" value="200">
+                  </div>
+                  <div class="col-6">
+                    <label for="rngCvTiltDeg" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Inclinación</span><strong id="valCvTiltDeg" class="text-info">24°</strong>
+                    </label>
+                    <input id="rngCvTiltDeg" type="range" class="form-range" min="15" max="45" step="1" value="24">
+                  </div>
+                  <div class="col-6">
+                    <label for="rngCvDeadzoneDeg" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Zona muerta</span><strong id="valCvDeadzoneDeg" class="text-info">14°</strong>
+                    </label>
+                    <input id="rngCvDeadzoneDeg" type="range" class="form-range" min="5" max="22" step="1" value="14">
+                  </div>
+                  <div class="col-6">
+                    <label for="rngCvPinch" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Pinza (4-8)</span><strong id="valCvPinch" class="text-warning">0.38</strong>
+                    </label>
+                    <input id="rngCvPinch" type="range" class="form-range" min="0.20" max="0.60" step="0.02" value="0.38">
+                  </div>
+                  <div class="col-6">
+                    <label for="rngCvMaxFps" class="d-flex justify-content-between text-secondary mb-0">
+                      <span>Límite FPS CV</span><strong id="valCvMaxFps" class="text-light">24 FPS</strong>
+                    </label>
+                    <input id="rngCvMaxFps" type="range" class="form-range" min="8" max="30" step="2" value="24">
+                  </div>
+                </div>
+              </div>
+
+              <!-- CONSOLA ACOTADA CV -->
+              <div class="cv-card d-flex flex-column flex-grow-1">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="small fw-bold text-info" style="font-size:0.68rem;">
+                    <i class="bi bi-terminal me-1"></i>Consola CV (máx. 80 líneas)
+                  </span>
+                  <button id="btnCvClearLog" type="button" class="btn btn-link text-secondary text-decoration-none p-0" style="font-size:0.64rem;">Limpiar</button>
+                </div>
+                <div id="cvConsoleLog" class="cv-console-feed"></div>
+              </div>
+            </div>
+          </div>
 
         </div>
       </div>

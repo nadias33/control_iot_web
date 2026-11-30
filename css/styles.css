@@ -84,11 +84,12 @@ header.app-header {
   border: none;
   background: transparent;
   color: #94a3b8;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 3px 8px;
   border-radius: 50rem;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .nav-pills-custom .nav-btn.active {
@@ -114,8 +115,9 @@ main.app-main {
   transition: max-width 0.2s ease;
 }
 
-main.app-main.admin-wide {
-  max-width: 960px;
+main.app-main.admin-wide,
+main.app-main.cv-wide {
+  max-width: 1080px;
 }
 
 #viewControl, #viewMonitoreo, #viewAdmin {
@@ -881,4 +883,136 @@ select:focus-visible {
   background: rgba(16, 185, 129, 0.18);
   border-color: rgba(16, 185, 129, 0.45);
   color: #34d399;
+}
+
+/* ==========================================================================
+   VISTA 4: LABORATORIO CV (MEDIAPIPE HAND LANDMARKER)
+   ========================================================================== */
+.cv-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: linear-gradient(180deg, rgba(12, 23, 49, 0.92) 0%, rgba(6, 13, 28, 0.96) 100%);
+  border: 1.5px solid var(--panel-border);
+  border-radius: 18px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cv-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  touch-action: pan-y;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cv-card {
+  background: rgba(3, 8, 22, 0.78);
+  border: 1px solid rgba(0, 229, 255, 0.18);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.cv-video-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 360px;
+  background: #02050d;
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.cv-video-mirrored {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.cv-overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cv-stage-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  background: radial-gradient(circle at center, rgba(13, 30, 61, 0.75) 0%, rgba(2, 5, 13, 0.92) 100%);
+}
+
+.cv-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 576px) {
+  .cv-telemetry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cv-tele-box {
+  background: rgba(2, 6, 17, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.16);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.cv-tele-label {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.cv-tele-val {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-tele-sub {
+  font-size: 0.62rem;
+  color: #cbd5e1;
+  word-break: break-word;
+}
+
+.cv-console-feed {
+  min-height: 110px;
+  max-height: 165px;
+  overflow-y: auto;
+  background: #02050d;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+}
+
+.cv-console-line {
+  color: #e2e8f0;
+  margin-bottom: 2px;
+  word-break: break-word;
 }

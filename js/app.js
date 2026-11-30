@@ -8,6 +8,7 @@ import { ButtonsController } from './components/buttons.js';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
+import { CvView } from './components/cvView.js';
 
 class App {
   constructor() {
@@ -17,11 +18,13 @@ class App {
     this.btnLimpiar = document.getElementById('btnLimpiarLogs');
     this.hudDigitalCenter = document.getElementById('hudDigitalCenter');
 
-    // Botones de Navegación y Vistas (3 pestañas)
+    // Botones de Navegación y Vistas (4 pestañas)
     this.tabControl = document.getElementById('tabNavControl');
+    this.tabCV = document.getElementById('tabNavCV');
     this.tabMonitoreo = document.getElementById('tabNavMonitoreo');
     this.tabAdmin = document.getElementById('tabNavAdministracion');
     this.viewControl = document.getElementById('viewControl');
+    this.viewCV = document.getElementById('viewGestosCV');
     this.viewMonitoreo = document.getElementById('viewMonitoreo');
     this.viewAdmin = document.getElementById('viewAdmin');
 
@@ -43,6 +46,8 @@ class App {
     this.demoControl = null;
     this.monitoringView = null;
     this.adminView = null;
+    this.statusPanel = null;
+    this.cvView = null;
     this.isSending = false;
   }
 
@@ -66,8 +71,8 @@ class App {
     this.#setupSessionUI();
 
     // 3. Iniciar Panel de 3 Estados (WSS, API, RDS)
-    const statusPanel = new StatusPanel((msg) => this.log(msg));
-    statusPanel.init();
+    this.statusPanel = new StatusPanel((msg) => this.log(msg));
+    this.statusPanel.init();
 
     // 4. Conectar Canal WebSocket Seguro único (WSS Bidireccional)
     wsManager.connect(CONFIG.VEHICLE_ID, this.#getWsAuthOpts());
@@ -132,6 +137,13 @@ class App {
       onEnterGuestMode: (alias) => this.activarModoInvitado(alias)
     });
 
+    // 10. Vista de GESTOS CV (Laboratorio MediaPipe integrado)
+    this.cvView = new CvView({
+      statusPanel: this.statusPanel,
+      onLog: (msg) => this.log(msg)
+    });
+    this.cvView.init();
+
     // Botón para limpiar logs
     if (this.btnLimpiar) {
       this.btnLimpiar.addEventListener('click', () => {
@@ -157,6 +169,7 @@ class App {
     const mainEl = document.querySelector('main.app-main');
     const tabs = [
       { btn: this.tabControl, view: this.viewControl },
+      { btn: this.tabCV, view: this.viewCV, onOpen: () => this.cvView?.onEnterTab() },
       { btn: this.tabMonitoreo, view: this.viewMonitoreo, onOpen: () => this.monitoringView.sincronizarTodo() },
       { btn: this.tabAdmin, view: this.viewAdmin, onOpen: () => this.adminView.openAdminView() }
     ];
@@ -164,6 +177,9 @@ class App {
     tabs.forEach(({ btn, view, onOpen }) => {
       if (!btn || !view) return;
       btn.addEventListener('click', async () => {
+        if (this.viewCV && !this.viewCV.classList.contains('d-none') && view !== this.viewCV) {
+          this.cvView?.onLeaveTab();
+        }
         tabs.forEach(t => {
           t.btn?.classList.remove('active');
           t.view?.classList.add('d-none');
@@ -172,6 +188,7 @@ class App {
         view.classList.remove('d-none');
         if (mainEl) {
           mainEl.classList.toggle('admin-wide', view === this.viewAdmin);
+          mainEl.classList.toggle('cv-wide', view === this.viewCV);
         }
 
         if (onOpen) await onOpen();
@@ -433,6 +450,7 @@ class App {
     }
     this.log(`[UNIDAD] Cambiando canal activo a vehículo #${targetId} (${label})...`);
     this.monitoringView?.resetParaCambioVehiculo();
+    this.cvView?.onVehicleChanged(targetId);
     wsManager.connect(targetId, this.#getWsAuthOpts());
     this.demoControl?.resetYcargarDemos();
     this.#sincronizarComandosVehiculo();
@@ -577,6 +595,7 @@ class App {
       }
 
       this.syncedCommandsVehicleId = targetVehicleId;
+      this.cvView?.setCatalog(activos);
       this.log(`[CONTROL] ${activos.length} movimientos sincronizados desde RDS para vehículo #${targetVehicleId}.`);
     } catch (err) {
       this.log(`[CONTROL] Mapeo local de respaldo activo (${err.message}).`);

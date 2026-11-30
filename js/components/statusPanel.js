@@ -10,12 +10,35 @@ export class StatusPanel {
     this.elRDS = document.getElementById('statusRDS');
     this.sslNoticeLogged = false;
     this.rdsNoticeLogged = false;
+    this.healthListeners = new Set();
+    this.state = {
+      apiOk: false,
+      rdsStatus: 'UNVERIFIED',
+      wsStatus: typeof wsManager.getStatus === 'function' ? wsManager.getStatus() : 'CONNECTING'
+    };
+  }
+
+  onHealthChange(callback) {
+    this.healthListeners.add(callback);
+    callback({ ...this.state });
+    return () => this.healthListeners.delete(callback);
+  }
+
+  getState() {
+    return { ...this.state };
+  }
+
+  #emitHealth() {
+    const snapshot = { ...this.state };
+    this.healthListeners.forEach(cb => cb(snapshot));
   }
 
   init() {
     // 1. Vincular estado del WebSocket (WSS)
     wsManager.onStatusChange((status) => {
+      this.state.wsStatus = status;
       this.#renderWSS(status);
+      this.#emitHealth();
     });
 
     // 2. Iniciar comprobación periódica de la API AWS y Amazon RDS
@@ -48,24 +71,31 @@ export class StatusPanel {
         this.elAPI.className = 'status-indicator status-online mt-1';
         this.elAPI.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span class="status-text">Disponible</span>';
         this.sslNoticeLogged = false;
+        this.state.apiOk = true;
 
         if (res.rdsOk) {
           this.rdsNoticeLogged = false;
+          this.state.rdsStatus = 'AVAILABLE';
           this.#renderRDS('AVAILABLE');
         } else {
+          this.state.rdsStatus = 'UNAVAILABLE';
           this.#renderRDS('UNAVAILABLE');
           if (!this.rdsNoticeLogged && this.onLog) {
             this.rdsNoticeLogged = true;
             this.onLog(`[RDS ERROR] ${res.detail || 'Base de datos Amazon RDS sin respuesta'}`);
           }
         }
+        this.#emitHealth();
       } else {
         throw new Error('Respuesta no válida');
       }
     } catch (err) {
+      this.state.apiOk = false;
+      this.state.rdsStatus = 'UNVERIFIED';
       this.elAPI.className = 'status-indicator status-offline mt-1';
       this.elAPI.innerHTML = '<i class="bi bi-x-circle-fill"></i> <span class="status-text">No disponible</span>';
       this.#renderRDS('UNVERIFIED');
+      this.#emitHealth();
 
       if (err?.isSslOrNetworkError && !this.sslNoticeLogged && this.onLog) {
         this.sslNoticeLogged = true;

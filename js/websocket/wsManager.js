@@ -7,6 +7,7 @@ export class WebSocketManager {
     this.url = CONFIG.getWsUrl(this.vehicleId, this.authOpts);
     this.socket = null;
     this.reconnectAttempts = 0;
+    this.maxReconnectAttempts = CONFIG.WS_RECONNECT_MAX_ATTEMPTS || 8;
     this.reconnectTimer = null;
     this.listeners = new Map();
     this.statusListeners = new Set();
@@ -14,6 +15,8 @@ export class WebSocketManager {
     this.hasConnectedOnce = false;
     this.sslHintEmitted = false;
     this.forbiddenStopped = false;
+    this.manualDisconnect = false;
+    this.lastStatus = 'CONNECTING';
     this.pingTimer = null;
   }
 
@@ -60,7 +63,12 @@ export class WebSocketManager {
   // Suscribirse a cambios en el estado de conexión
   onStatusChange(callback) {
     this.statusListeners.add(callback);
-    callback(this.isConnected ? 'ONLINE' : 'CONNECTING');
+    callback(this.lastStatus);
+    return () => this.statusListeners.delete(callback);
+  }
+
+  getStatus() {
+    return this.lastStatus;
   }
 
   // Suscribirse a tipos específicos de mensajes
@@ -69,9 +77,11 @@ export class WebSocketManager {
       this.listeners.set(eventType, new Set());
     }
     this.listeners.get(eventType).add(callback);
+    return () => this.listeners.get(eventType)?.delete(callback);
   }
 
   #emitStatus(status) {
+    this.lastStatus = status;
     this.statusListeners.forEach(cb => cb(status));
   }
 
@@ -88,6 +98,7 @@ export class WebSocketManager {
   connect(vehicleId = this.vehicleId, authOpts = this.authOpts) {
     this.#clearReconnectTimer();
     this.forbiddenStopped = false;
+    this.manualDisconnect = false;
     const targetId = Number(vehicleId) || CONFIG.VEHICLE_ID;
     const targetAuth = authOpts || {};
     const targetUrl = CONFIG.getWsUrl(targetId, targetAuth);
@@ -179,13 +190,36 @@ export class WebSocketManager {
     }
   }
 
+  reconnectNow() {
+    this.#clearReconnectTimer();
+    this.reconnectAttempts = 0;
+    this.forbiddenStopped = false;
+    this.manualDisconnect = false;
+    this.connect(this.vehicleId, this.authOpts);
+  }
+
   #scheduleReconnect() {
-    if (this.reconnectTimer || this.isConnected || this.forbiddenStopped) return;
+    if (this.reconnectTimer || this.isConnected || this.forbiddenStopped || this.manualDisconnect) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.#emitMessage('WSS_RECONNECT_EXHAUSTED', {
+        attempts: this.reconnectAttempts,
+        vehicleId: this.vehicleId
+      });
+      return;
+    }
+    const base = CONFIG.WS_RECONNECT_BASE_MS || 1500;
+    const maxDelay = CONFIG.WS_RECONNECT_MAX_MS || 20000;
+    const delay = Math.min(maxDelay, base * (2 ** this.reconnectAttempts));
     this.reconnectAttempts++;
-    const delay = CONFIG.WS_RECONNECT_INTERVAL_MS || 3000;
+    this.#emitMessage('WSS_RECONNECTING', {
+      attempt: this.reconnectAttempts,
+      maxAttempts: this.maxReconnectAttempts,
+      delayMs: delay,
+      vehicleId: this.vehicleId
+    });
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      if (!this.isConnected && !this.forbiddenStopped) {
+      if (!this.isConnected && !this.forbiddenStopped && !this.manualDisconnect) {
         this.connect(this.vehicleId, this.authOpts);
       }
     }, delay);

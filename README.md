@@ -1,7 +1,7 @@
-# Plataforma Telemática IoT integrada (Prácticas 4.1, 4.2 y 4.3) 🚜📡🎮
+# Plataforma Telemática IoT Integrada + Laboratorio CV 🚜📡🖐️
 
-Plataforma web modular (**Mobile First**) con tres módulos integrados sin recarga de página:
-**CONTROL | MONITOREO | ADMINISTRACIÓN**, conectada a **FastAPI (AWS EC2)**, **Amazon RDS (MySQL 8.0)** y **WebSocket Seguro (WSS)**.
+Aplicación web modular (**HTML5 · CSS3 · Bootstrap 5 · JavaScript ES6+**) con cuatro vistas integradas sin recarga de página:
+**CONTROL | GESTOS CV | MONITOREO | ADMINISTRACIÓN**, conectada a **FastAPI (AWS EC2)**, **Amazon RDS (MySQL 8.0)** y **WebSocket Seguro (WSS)**.
 
 Desarrollado por **Nadia Itzel Salvador · 2026**.
 
@@ -11,82 +11,121 @@ Desarrollado por **Nadia Itzel Salvador · 2026**.
 
 * **Aplicación Web Pública (GitHub Pages):** [https://nadias33.github.io/control_iot_web/](https://nadias33.github.io/control_iot_web/)
 * **Documentación Swagger UI (AWS EC2 HTTPS):** [https://52.202.139.21:8000/docs](https://52.202.139.21:8000/docs)
+* **Salud API + RDS (`/health`):** [https://52.202.139.21:8000/health](https://52.202.139.21:8000/health)
 * **Canal WebSocket Seguro (WSS):** `wss://52.202.139.21:8000/ws/vehiculos/{id_vehiculo}`
 * **Repositorio:** [https://github.com/nadias33/control_iot_web](https://github.com/nadias33/control_iot_web)
 
 ---
 
-## 🏗️ Arquitectura General y Continuidad 4.1 / 4.2 / 4.3
+## 🏗️ Arquitectura General y Flujo Integrado
 
 ```mermaid
 flowchart LR
-  UI["Frontend ES6+ Modular (Control | Monitoreo | Administración)"]
-  UI -- "REST HTTPS :8000 (Bearer JWT / X-Guest-Token)" --> API["FastAPI + RBAC (AWS EC2)"]
+  UI["Frontend ES6+ (Control | Gestos CV | Monitoreo | Admin)"]
+  CV["MediaPipe Hand Landmarker (Local WASM, 21 pts x 2 manos)"]
+  CMD["GestureEngine (puro) + CvCommandController (250ms / 200ms STOP)"]
+  API["FastAPI + RBAC (AWS EC2 :8000 HTTPS/WSS)"]
+  RDS[("Amazon RDS MySQL: vehiculo_iot (21 SPs + 4.3)")]
+
+  CV --> CMD
+  CMD -- "Modo Real Armado (REST POST + Bearer/Guest)" --> API
+  UI -- "REST HTTPS :8000" --> API
   UI -- "WSS Único :8000 (/ws/vehiculos/{id})" --> API
-  API -- "21 Stored Procedures + Tablas 4.3 (PyMySQL Pool)" --> RDS[("Amazon RDS MySQL: vehiculo_iot")]
+  API --> RDS
 ```
 
 ### Indicadores Independientes de Conectividad
-1. **WSS:** estado real del WebSocket del navegador (`En línea` / `Conectando...` / `Desconectado`). *No acredita conexión física del ESP8266.*
+1. **WSS:** estado real del WebSocket del navegador (`En línea` / `Conectando...` / `Desconectado`) con *backoff* exponencial acotado (`1.5 s` a `20 s`, máx. `8` intentos). *No acredita conexión física del ESP8266.*
 2. **API:** salud del servidor FastAPI en AWS EC2 (`Disponible` / `No disponible` / `Comprobando`).
 3. **RDS:** diagnóstico real reportado por `GET /health` desde MySQL (`Disponible` / `No disponible` / `Sin verificar`).
 
 ---
 
-## 👥 Modelo Comercial y Control de Acceso (RBAC + Propiedad)
+## 📁 Estructura del Proyecto Frontend
 
-| Rol | Alcance en Plataforma | Restricciones de Seguridad en Backend & WSS |
-| :--- | :--- | :--- |
-| **ADMINISTRADOR** | Dashboard con métricas reales, CRUD de Modelos comerciales y capacidades, CRUD de Unidades físicas, Clientes, Asignaciones, Demos de fábrica y Bitácora. | No puede operar unidades en estado `vendido` salvo que el propietario active explícitamente `soporte_autorizado`. |
-| **USUARIO** | Selector **Mis Vehículos**, Control y Monitoreo exclusivo de unidades propias, autorización de soporte remoto y Editor Visual de DEMOs privadas. | Bloqueo `403 Forbidden` (BOLA/IDOR) al intentar consultar o controlar unidades de otro comprador vía REST o WSS. |
-| **INVITADO** | Consulta del catálogo público (`Prueba nuestros vehículos IoT`) y reserva temporal exclusiva (máx. 120s) sobre unidades en `exhibicion`. | Comandos restringidos (`AVANZAR`, `RETROCEDER`, `GIRAR`, `DETENER`); rechazo `409 Conflict` ante sesiones simultáneas; detención segura al caducar o desconectar. |
+```text
+control_iot_frontend/
+├── index.html                        # SPA 4 vistas (Control, Gestos CV, Monitoreo, Admin) + Footer
+├── favicon.svg                       # Icono vectorial del sistema
+├── css/styles.css                    # Estilos responsivos + visor espejo CV + accesibilidad
+├── js/
+│   ├── config.js                     # URLs AWS, catálogo base, backoff WSS y parámetros CV fijados
+│   ├── app.js                        # Orquestación SPA, sincronización de catálogo y navegación segura
+│   ├── api/
+│   │   ├── authStore.js              # Aislamiento JWT / sesión temporal de invitado / vehículo activo
+│   │   └── client.js                 # Cliente Fetch HTTPS con timeout, auth headers y errores claros
+│   ├── websocket/
+│   │   └── wsManager.js              # WebSocket WSS con heartbeat PING/PONG y backoff exponencial
+│   ├── cv/                           # Módulo puro/desacoplado de Visión por Computadora
+│   │   ├── camera.js                 # WebRTC getUserMedia local (sin grabación ni envío de video)
+│   │   ├── hand-tracker.js           # MediaPipe Tasks Vision HandLandmarker v0.10.14 (VIDEO, 2 manos)
+│   │   ├── gesture-engine.js         # Geometría pura (0->9, ángulos, pinza 4-8, zona muerta, histéresis)
+│   │   └── command-controller.js     # Máquina determinista de control seguro (250ms / 200ms STOP)
+│   └── components/
+│       ├── cvView.js                 # Interfaz segura de Gestos CV (trazabilidad separada, sliders, consola)
+│       ├── joystick.js               # Dual Joystick 360° táctil
+│       ├── buttons.js                # Botones de función y STOP de emergencia
+│       ├── demoControl.js            # Ejecución y cancelación de DEMOs
+│       ├── monitoringView.js         # Telemetría en vivo + historial persistido (RDS)
+│       ├── adminView.js              # Exhibición Invitado | Mis Vehículos & Demos | Gestión Comercial
+│       └── statusPanel.js            # Indicadores independientes WSS | API | RDS
+└── tests/
+    └── cv.test.mjs                   # Pruebas unitarias de geometría sintética y controlador seguro
+```
 
 ---
 
-## 🗄️ Base de Datos y Migraciones Versionadas (`migrations/`)
+## 🖐️ Tabla de Gestos CV y Umbrales Ajustables (`NO. 555-104`)
 
-La evolución separa **Modelo Comercial** (`modelos_vehiculo` + `modelo_comandos`) de **Unidad Física** (`vehiculos` con `id_modelo`, `numero_serie` único y `estado_comercial`) conservando intactos todos los registros históricos y Stored Procedures de 4.1 y 4.2.
+| Mano | Gesto / Regla geométrica | Umbral predeterminado | Comando RDS | Prioridad |
+| :--- | :--- | :--- | :--- | :--- |
+| **Ambas / Cualquiera** | Puño cerrado (0 dedos extendidos) o conflicto | Inmediato (0 ms) | `DETENER` | Máxima |
+| **Izquierda** | Palma abierta en zona calibrada | Zona muerta `±14°` | `NEUTRO` (STOP tras estabilidad) | Normal |
+| **Izquierda** | Palma elevada sobre centro calibrado | `ΔY ≤ -0.14` (histéresis `0.03`) | `AVANZAR` | Normal |
+| **Izquierda** | Palma descendida o apuntando abajo | `ΔY ≥ +0.14` (histéresis `0.03`) | `RETROCEDER` | Normal |
+| **Izquierda** | Palma abierta inclinada a la izquierda | `≤ -24°` (histéresis `5°`) | `GIRAR_IZQUIERDA` | Normal |
+| **Izquierda** | Palma abierta inclinada a la derecha | `≥ +24°` (histéresis `5°`) | `GIRAR_DERECHA` | Normal |
+| **Derecha** | Pinza pulgar (`4`) + índice (`8`) normalizada | `dist / palma ≤ 0.38` | `BAJAR_GARRA` | Normal |
+| **Derecha** | Solo índice extendido | `pinza > 0.38` | `SUBIR_GARRA` | Normal |
+| **Derecha** | 2 dedos (índice + medio) | Ángulo PIP `≥ 142°` | `CABINA_IZQUIERDA` | Normal |
+| **Derecha** | 3 dedos (índice + medio + anular) | Ángulo PIP `≥ 142°` | `CABINA_DERECHA` | Normal |
+| **Derecha** | 4 dedos (sin pulgar) | Ángulo PIP `≥ 142°` | `LUZ` | Normal |
+| **Derecha** | Solo pulgar extendido | Pulgar IP `≥ 138°` | `SONIDO` | Normal |
+| **Derecha** | Pulgar + meñique (Shaka) | Geometría extendida | `VELOCIDAD` | Normal |
+| **Derecha** | Índice + meñique | Geometría extendida | `DEMO_AUTO` | Normal |
 
-* `migrations/V001__admin_iot_up.sql` — Agrega `roles`, `usuarios`, `modelos_vehiculo`, `modelo_comandos`, `asignaciones_vehiculo`, `sesiones_invitado`, `bitacora_auditoria` y amplía `vehiculos` y `demos`.
-* `migrations/V001__admin_iot_down.sql` — Reversión controlada para entornos de prueba sin tocar tablas históricas.
-* `migrations/verify_migration.sql` — Conteos antes/después e integridad referencial.
-
-> **Nota sobre DDL en MySQL:** Las sentencias `CREATE TABLE` y `ALTER TABLE` realizan *commit implícito* en InnoDB. Se debe tomar Snapshot RDS y respaldo `mysqldump` antes de aplicar `V001__admin_iot_up.sql`.
+* **Confirmación temporal de estabilidad:** `250 ms` (ajustable `100–700 ms`).
+* **Pérdida de manos o postura ambigua:** `200 ms` → envío automático de `DETENER` (ajustable `100–700 ms`).
 
 ---
 
-## ⚙️ Variables de Entorno (Backend `.env` — Solo Nombres)
+## 🧪 Ejecución Local y Pruebas Unitarias
 
-* `DB_HOST` — Endpoint DNS de Amazon RDS MySQL.
-* `DB_PORT` — Puerto MySQL (`3306`).
-* `DB_USER` — Usuario de base de datos.
-* `DB_PASSWORD` — Contraseña de base de datos (nunca publicada en GitHub ni frontend).
-* `DB_NAME` — Esquema (`vehiculo_iot`).
-* `DB_POOL_SIZE`, `DB_CONNECT_TIMEOUT`, `DB_READ_TIMEOUT` — Parámetros del pool de conexiones.
-* `AUTH_SECRET_KEY`, `AUTH_TOKEN_EXPIRE_MINUTES`, `GUEST_SESSION_MAX_SECONDS` — Firma HS256 y expiración de sesiones.
-
----
-
-## 🚀 Despliegue y Verificación
-
-1. **Aplicar migración en Amazon RDS** (previo Snapshot + `mysqldump`):
-   ```bash
-   mysql -h <DB_HOST> -u admin -p vehiculo_iot < migrations/V001__admin_iot_up.sql
-   mysql -h <DB_HOST> -u admin -p vehiculo_iot < migrations/verify_migration.sql
-   ```
-2. **Actualizar Backend en AWS EC2 (`C:\websocket_iot`) y reiniciar Uvicorn:**
+1. **Pruebas unitarias de geometría CV y seguridad (Node.js 18+):**
    ```powershell
-   python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile key.pem --ssl-certfile cert.pem
+   node --test tests/cv.test.mjs
    ```
-3. **Ejecutar pruebas de seguridad y flujo (P01–P17):**
+2. **Servidor local en contexto seguro (`localhost` habilita cámara):**
    ```powershell
-   python tests/test_admin_security.py
+   python -m http.server 5500
    ```
-4. **Autorización de certificado autofirmado en navegadores:** abrir `https://52.202.139.21:8000/docs`, aceptar la advertencia de seguridad y recargar el frontend.
+   Abrir `http://localhost:5500`.
+3. **Verificación externa de WSS (sin hardware) con Postman / wscat:**
+   Conectar a `wss://52.202.139.21:8000/ws/vehiculos/1` (o con `?token=<JWT>`) y enviar por pestaña `Gestos CV` cada gesto armado en modo real para verificar en el cliente externo los mensajes JSON `MOVIMIENTO_INDIVIDUAL` correlacionados en tiempo real.
 
 ---
 
-## ⚠️ Limitaciones Documentadas
+## 🚀 Despliegue (GitHub Pages y Vercel)
 
-* El estado `En línea` de **WSS** refleja la conexión entre el navegador y FastAPI; no garantiza por sí solo que el microcontrolador físico **ESP8266** tenga energía o cobertura WiFi.
-* Al usar certificado TLS autofirmado en EC2 por IP directa, cada navegador nuevo debe aceptar `https://52.202.139.21:8000/docs` antes de consumir REST/WSS.
+* **GitHub Pages (actual):** cada *push* a `main` actualiza automáticamente `https://nadias33.github.io/control_iot_web/`.
+* **Vercel (opcional):** importar el repositorio `control_iot_web`, seleccionar *Framework Preset: Other*, directorio raíz `.` y publicar sobre HTTPS (contexto seguro requerido por `getUserMedia`). Si el backend restringe orígenes CORS en el futuro, añadir el dominio de Vercel a `allow_origins` en FastAPI.
+
+---
+
+## 🔒 Lista de Verificación de Seguridad
+
+* **Sin secretos en cliente:** cero claves AWS, RDS o contraseñas embebidas en el repositorio frontend.
+* **Privacidad de cámara:** video 100% local en el navegador con MediaPipe WASM v`0.10.14`; no graba ni sube imágenes.
+* **Sin `innerHTML` con datos remotos en CV:** actualización segura del DOM mediante `textContent`.
+* **Control seguro por defecto:** inicia en `SIMULACIÓN LOCAL` y desarmado; bloquea `Envío Real` si `API` o `WSS` están fuera de línea; desarma y solicita `DETENER` ante cierre de cámara, cambio de pestaña, página oculta o caída de red; sin reproducción automática de comandos tras reconectar.
+* **Sin falsa telemetría física:** el estado `WSS` y los eventos recibidos acreditan difusión del servidor, no movimiento mecánico sin *watchdog* del dispositivo físico.

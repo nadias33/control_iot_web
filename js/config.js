@@ -28,14 +28,40 @@ export const CONFIG = {
     return qs ? `${base}?${qs}` : base;
   },
 
-  // Intervalo de reconexión automática del WebSocket (3 segundos)
+  // Intervalo de reconexión automática y backoff exponencial acotado (WSS)
   WS_RECONNECT_INTERVAL_MS: 3000,
+  WS_RECONNECT_BASE_MS: 1500,
+  WS_RECONNECT_MAX_MS: 20000,
+  WS_RECONNECT_MAX_ATTEMPTS: 8,
 
   // Intervalo de comprobación periódica de salud de la API (en milisegundos)
   HEALTH_CHECK_INTERVAL_MS: 15000,
 
   // Tiempo de espera máximo para peticiones Fetch (ms)
   REQUEST_TIMEOUT_MS: 6000,
+
+  // Configuración del laboratorio integrado de Visión por Computadora (MediaPipe Hand Landmarker)
+  CV: {
+    MEDIAPIPE_VERSION: '0.10.14',
+    MEDIAPIPE_BUNDLE_URL: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
+    MEDIAPIPE_WASM_URL: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+    MODEL_ASSET_URL: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    NUM_HANDS: 2,
+    MIRROR: true,
+    MAX_FPS: 24,
+    MIN_DETECTION_CONFIDENCE: 0.55,
+    MIN_PRESENCE_CONFIDENCE: 0.55,
+    MIN_TRACKING_CONFIDENCE: 0.5,
+    CONFIRM_MS: 250,
+    LOSS_STOP_MS: 200,
+    TILT_THRESHOLD_DEG: 24,
+    DEADZONE_DEG: 14,
+    HYSTERESIS_DEG: 5,
+    VERTICAL_THRESHOLD: 0.14,
+    VERTICAL_HYSTERESIS: 0.03,
+    PINCH_THRESHOLD: 0.38,
+    MAX_CONSOLE_LINES: 80
+  },
 
   // Mapeo canónico de comandos hacia códigos reales del control NO. 555-104 (+ DETENER)
   COMANDOS: {
