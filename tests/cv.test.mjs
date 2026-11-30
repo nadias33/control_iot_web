@@ -84,7 +84,7 @@ function buildSyntheticHand({
 
   return {
     side,
-    rawHandedness: mirrored ? (side === 'LEFT' ? 'Right' : 'Left') : (side === 'LEFT' ? 'Left' : 'Right'),
+    rawHandedness: mirrored ? (side === 'LEFT' ? 'Left' : 'Right') : (side === 'LEFT' ? 'Right' : 'Left'),
     handednessScore,
     landmarks: lm
   };
@@ -107,10 +107,10 @@ const RDS_CATALOG_EXCAVATOR = [
 ];
 
 test('normalizeHandedness respeta coordenadas espejo vs sin espejo', () => {
-  assert.equal(normalizeHandedness('Right', true), 'LEFT');
-  assert.equal(normalizeHandedness('Left', true), 'RIGHT');
-  assert.equal(normalizeHandedness('Left', false), 'LEFT');
-  assert.equal(normalizeHandedness('Right', false), 'RIGHT');
+  assert.equal(normalizeHandedness('Left', true), 'LEFT');
+  assert.equal(normalizeHandedness('Right', true), 'RIGHT');
+  assert.equal(normalizeHandedness('Left', false), 'RIGHT');
+  assert.equal(normalizeHandedness('Right', false), 'LEFT');
   assert.equal(normalizeHandedness('Other', true), 'UNKNOWN');
 });
 
@@ -263,4 +263,28 @@ test('Controlador seguro: inicia desarmado en simulación, exige estabilidad 250
   assert.equal(ctrl.getState().armed, false);
   assert.equal(dispatched.length, 6);
   assert.equal(dispatched[5].commandKey, 'DETENER');
+});
+
+test('calibrateFromSamples promedia múltiples muestras y permite inclinación con deriva vertical leve', () => {
+  const engine = new GestureEngine({ mirrored: true });
+  const samples = [
+    [buildSyntheticHand({ side: 'LEFT', tiltDeg: 1, wristY: 0.64 })],
+    [buildSyntheticHand({ side: 'LEFT', tiltDeg: 3, wristY: 0.66 })],
+    [buildSyntheticHand({ side: 'LEFT', tiltDeg: 2, wristY: 0.65 })]
+  ];
+  const cal = engine.calibrateFromSamples(samples);
+  assert.equal(cal.ok, true);
+  assert.equal(cal.samplesUsed, 3);
+  assert.ok(Math.abs(cal.calibration.centerTiltDeg - 2) < 0.5);
+
+  // En el centro promediado marca NEUTRO
+  const centered = buildSyntheticHand({ side: 'LEFT', tiltDeg: 2, wristY: 0.65 });
+  assert.equal(engine.evaluate([centered]).commandKey, 'NEUTRO');
+
+  // Inclinación izquierda con leve deriva vertical sigue clasificando GIRAR_IZQUIERDA
+  const tiltedLeftWithDrift = buildSyntheticHand({ side: 'LEFT', tiltDeg: -28, wristY: 0.55 });
+  assert.equal(engine.evaluate([tiltedLeftWithDrift]).commandKey, 'GIRAR_IZQUIERDA');
+
+  // Muestras vacías devuelven ok: false sin romper calibración previa
+  assert.equal(engine.calibrateFromSamples([]).ok, false);
 });

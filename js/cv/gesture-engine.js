@@ -32,8 +32,8 @@ export const DEFAULT_GESTURE_OPTIONS = {
   tiltThresholdDeg: 24,
   deadzoneDeg: 14,
   hysteresisDeg: 5,
-  verticalThreshold: 0.14,
-  verticalHysteresis: 0.03,
+  verticalThreshold: 0.12,
+  verticalHysteresis: 0.025,
   pinchThreshold: 0.38
 };
 
@@ -171,7 +171,7 @@ export class GestureEngine {
     this.calibration = {
       calibrated: false,
       centerTiltDeg: 0,
-      centerY: 0.52
+      centerY: 0.65
     };
     this.activeLeftCommand = null;
   }
@@ -193,7 +193,7 @@ export class GestureEngine {
     this.calibration = {
       calibrated: false,
       centerTiltDeg: 0,
-      centerY: 0.52
+      centerY: 0.65
     };
     this.activeLeftCommand = null;
     return this.getCalibration();
@@ -220,6 +220,47 @@ export class GestureEngine {
     this.activeLeftCommand = null;
     return {
       ok: true,
+      calibration: this.getCalibration()
+    };
+  }
+
+  /**
+   * Calibra promediando múltiples muestras estables de mano izquierda ({ tiltDeg, centerY } o arreglos de manos).
+   */
+  calibrateFromSamples(samples = []) {
+    const valid = [];
+    for (const item of samples || []) {
+      if (!item) continue;
+      if (Array.isArray(item)) {
+        const left = item.find(h => h && h.side === 'LEFT' && Array.isArray(h.landmarks) && h.landmarks.length >= 21);
+        if (left) {
+          const vec = computeHandVector(left.landmarks, this.options.mirrored);
+          valid.push({ tiltDeg: vec.tiltDeg, centerY: vec.centerY });
+        }
+      } else if (Number.isFinite(Number(item.tiltDeg)) && Number.isFinite(Number(item.centerY))) {
+        valid.push({ tiltDeg: Number(item.tiltDeg), centerY: Number(item.centerY) });
+      }
+    }
+
+    if (valid.length === 0) {
+      return {
+        ok: false,
+        reason: 'No se detectó la mano izquierda para calibrar.',
+        calibration: this.getCalibration()
+      };
+    }
+
+    const avgTilt = valid.reduce((acc, s) => acc + s.tiltDeg, 0) / valid.length;
+    const avgY = valid.reduce((acc, s) => acc + s.centerY, 0) / valid.length;
+    this.calibration = {
+      calibrated: true,
+      centerTiltDeg: Number(avgTilt.toFixed(2)),
+      centerY: Number(avgY.toFixed(4))
+    };
+    this.activeLeftCommand = null;
+    return {
+      ok: true,
+      samplesUsed: valid.length,
       calibration: this.getCalibration()
     };
   }
@@ -305,11 +346,15 @@ export class GestureEngine {
     const upThreshold = forwardActive ? exitVert : enterVert;
     const downThreshold = backActive ? exitVert : enterVert;
 
-    if (relTilt <= -leftTiltThreshold && Math.abs(relTilt) >= Math.abs(relY) * 120) {
+    const tiltScoreLeft = Math.abs(relTilt) / Math.max(leftTiltThreshold, 1);
+    const tiltScoreRight = Math.abs(relTilt) / Math.max(rightTiltThreshold, 1);
+    const vertScore = Math.abs(relY) / Math.max(Math.min(upThreshold, downThreshold), 0.01);
+
+    if (relTilt <= -leftTiltThreshold && tiltScoreLeft >= vertScore) {
       cmd = 'GIRAR_IZQUIERDA';
       label = 'INCLINAR_IZQUIERDA';
       score = clamp01(0.65 + (Math.abs(relTilt) - leftTiltThreshold) / 35);
-    } else if (relTilt >= rightTiltThreshold && Math.abs(relTilt) >= Math.abs(relY) * 120) {
+    } else if (relTilt >= rightTiltThreshold && tiltScoreRight >= vertScore) {
       cmd = 'GIRAR_DERECHA';
       label = 'INCLINAR_DERECHA';
       score = clamp01(0.65 + (Math.abs(relTilt) - rightTiltThreshold) / 35);

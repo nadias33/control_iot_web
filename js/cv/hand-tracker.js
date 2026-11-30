@@ -21,10 +21,11 @@ export function normalizeHandedness(rawLabel, mirrored = true) {
     return 'UNKNOWN';
   }
   if (mirrored) {
-    // MediaPipe clasifica respecto a la cámara sin invertir; en selfie espejo, "Right" corresponde a la mano izquierda real del usuario.
-    return norm === 'right' ? 'LEFT' : 'RIGHT';
+    // MediaPipe Tasks Vision HandLandmarker devuelve lateralidad en convención selfie espejo:
+    // "Left" corresponde a la mano izquierda real del usuario y "Right" a su derecha real.
+    return norm === 'left' ? 'LEFT' : 'RIGHT';
   }
-  return norm === 'left' ? 'LEFT' : 'RIGHT';
+  return norm === 'left' ? 'RIGHT' : 'LEFT';
 }
 
 /**

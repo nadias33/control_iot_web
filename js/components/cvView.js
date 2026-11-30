@@ -43,6 +43,7 @@ export class CvView {
     this.pendingCorrelation = null;
     this.maxFps = CONFIG.CV.MAX_FPS;
     this.isStartingCamera = false;
+    this.calibCapture = { active: false, deadlineMs: 0, samples: [] };
 
     this.els = {};
   }
@@ -112,21 +113,13 @@ export class CvView {
     this.els.btnStop?.addEventListener('click', () => this.stopCamera('CIERRE_MANUAL_CAMARA'));
 
     this.els.btnCalibrate?.addEventListener('click', () => {
-      const res = this.engine.calibrate(this.latestHands);
-      if (!res.ok) {
-        this.#showGuardAlert(res.reason, 'warning');
-        this.logCv(`[CALIBRACIÓN] ${res.reason}`);
-        return;
-      }
-      this.#hideGuardAlert();
-      if (this.els.calibInfo) {
-        this.els.calibInfo.textContent = `Calibrado: inclinación=${res.calibration.centerTiltDeg}°, Y=${res.calibration.centerY}`;
-      }
-      this.logCv(`[CALIBRACIÓN OK] Centro (${res.calibration.centerTiltDeg}°, Y=${res.calibration.centerY}).`);
+      this.#startCalibrationCapture();
     });
 
     this.els.btnResetCal?.addEventListener('click', () => {
+      this.#cancelCalibrationCapture();
       this.engine.resetCalibration();
+      this.#hideGuardAlert();
       if (this.els.calibInfo) {
         this.els.calibInfo.textContent = 'Centro neutro: sin calibrar (valores base)';
       }
@@ -143,7 +136,18 @@ export class CvView {
       if (res.ok) this.#hideGuardAlert();
     });
 
-    this.els.btnModeLive?.addEventListener('click', () => {
+    this.els.btnModeLive?.addEventListener('click', async () => {
+      if (!this.controller.getState().catalogReady) {
+        try {
+          const lista = await api.getComandos(CONFIG.VEHICLE_ID);
+          if (Array.isArray(lista) && lista.length > 0) {
+            this.setCatalog(lista);
+          }
+        } catch (err) {
+          this.#showGuardAlert(`No se pudo cargar catálogo de comandos: ${err?.message || err}`, 'danger');
+          return;
+        }
+      }
       const res = this.controller.setMode('LIVE');
       if (!res.ok) {
         this.#showGuardAlert(res.reason, 'danger');
@@ -368,6 +372,7 @@ export class CvView {
   }
 
   stopCamera(reason = 'CIERRE_CAMARA') {
+    this.#cancelCalibrationCapture();
     this.controller.disarmAndStop(reason);
     this.tracker.stopLoop();
     this.camera.stop();
@@ -390,12 +395,61 @@ export class CvView {
     });
   }
 
+  #startCalibrationCapture() {
+    if (!this.camera.isActive()) {
+      this.#showGuardAlert('Inicia la cámara antes de calibrar.', 'warning');
+      return;
+    }
+    this.calibCapture = {
+      active: true,
+      deadlineMs: performance.now() + 5000,
+      samples: []
+    };
+    this.#showGuardAlert('Mantén tu mano izquierda abierta frente a la cámara (capturando centro neutro...)', 'info');
+    this.logCv('[CALIBRACIÓN] Esperando mano izquierda abierta para promediar 5 muestras...');
+  }
+
+  #cancelCalibrationCapture() {
+    this.calibCapture = { active: false, deadlineMs: 0, samples: [] };
+  }
+
   #onTrackingFrame({ hands, fps }) {
     this.latestHands = hands;
     if (this.els.badgeFps) this.els.badgeFps.textContent = `${fps} FPS`;
     if (this.els.badgeHands) this.els.badgeHands.textContent = `${hands.length} mano${hands.length === 1 ? '' : 's'}`;
 
     const evalResult = this.engine.evaluate(hands);
+
+    if (this.calibCapture.active) {
+      if (performance.now() > this.calibCapture.deadlineMs) {
+        this.#cancelCalibrationCapture();
+        const timeoutMsg = 'Tiempo agotado: coloca tu mano izquierda abierta y pulsa Calibrar de nuevo.';
+        this.#showGuardAlert(timeoutMsg, 'warning');
+        this.logCv(`[CALIBRACIÓN] ${timeoutMsg}`);
+      } else {
+        const leftHand = hands.find(h => h && h.side === 'LEFT' && Array.isArray(h.landmarks) && h.landmarks.length >= 21);
+        if (leftHand && evalResult.leftSummary && !evalResult.leftSummary.isFist) {
+          const centerY = (leftHand.landmarks[0].y + leftHand.landmarks[9].y) / 2;
+          this.calibCapture.samples.push({
+            tiltDeg: evalResult.leftSummary.metrics.tiltDeg,
+            centerY
+          });
+          if (this.calibCapture.samples.length >= 5) {
+            const samplesToApply = this.calibCapture.samples;
+            this.#cancelCalibrationCapture();
+            const calRes = this.engine.calibrateFromSamples(samplesToApply);
+            if (calRes.ok) {
+              this.#showGuardAlert('¡Calibración completada! Mantén esa postura como NEUTRO.', 'success');
+              if (this.els.calibInfo) {
+                this.els.calibInfo.textContent = `Calibrado (${calRes.samplesUsed} muestras): inclinación=${calRes.calibration.centerTiltDeg}°, Y=${calRes.calibration.centerY}`;
+              }
+              this.logCv(`[CALIBRACIÓN OK] ${calRes.samplesUsed} muestras -> inclinación=${calRes.calibration.centerTiltDeg}°, Y=${calRes.calibration.centerY}`);
+            }
+          }
+        }
+      }
+    }
+
     this.#renderGestureCard(evalResult);
     this.controller.processFrame(evalResult, performance.now());
   }
