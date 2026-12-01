@@ -63,6 +63,27 @@ export const CONFIG = {
     MAX_CONSOLE_LINES: 80
   },
 
+  // Configuración del laboratorio integrado de Sensores Inerciales (IMU - Práctica 5.2)
+  IMU: {
+    TRACKS_DEADZONE_DEG: 10,
+    TRACKS_THRESHOLD_DEG: 20,
+    TRACKS_HYSTERESIS_DEG: 3,
+    CABIN_DEADZONE_DEG: 15,
+    CABIN_THRESHOLD_DEG: 28,
+    CABIN_HYSTERESIS_DEG: 4,
+    STABILITY_MS: 250,
+    SENSOR_STALE_MS: 1200,
+    EMA_ALPHA: 0.35,
+    GRAVITY_LPF_ALPHA: 0.8,
+    SHAKE_THRESHOLD_MS2: 5.0,
+    SHAKE_BRAKE_RATIO: 0.5,
+    SHAKE_MIN_WINDOW_MS: 100,
+    SHAKE_MAX_WINDOW_MS: 300,
+    SHAKE_LOCKOUT_MS: 800,
+    SHAKE_PULSE_MS: 500,
+    MAX_CONSOLE_LINES: 80
+  },
+
   // Mapeo canónico de comandos hacia códigos reales del control NO. 555-104 (+ DETENER)
   COMANDOS: {
     AVANZAR: 1,

@@ -9,6 +9,7 @@ import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
 import { CvView } from './components/cvView.js';
+import { ImuView } from './components/imuView.js';
 
 class App {
   constructor() {
@@ -18,13 +19,15 @@ class App {
     this.btnLimpiar = document.getElementById('btnLimpiarLogs');
     this.hudDigitalCenter = document.getElementById('hudDigitalCenter');
 
-    // Botones de Navegación y Vistas (4 pestañas)
+    // Botones de Navegación y Vistas (5 pestañas)
     this.tabControl = document.getElementById('tabNavControl');
     this.tabCV = document.getElementById('tabNavCV');
+    this.tabIMU = document.getElementById('tabNavIMU');
     this.tabMonitoreo = document.getElementById('tabNavMonitoreo');
     this.tabAdmin = document.getElementById('tabNavAdministracion');
     this.viewControl = document.getElementById('viewControl');
     this.viewCV = document.getElementById('viewGestosCV');
+    this.viewIMU = document.getElementById('viewSensoresIMU');
     this.viewMonitoreo = document.getElementById('viewMonitoreo');
     this.viewAdmin = document.getElementById('viewAdmin');
 
@@ -48,6 +51,7 @@ class App {
     this.adminView = null;
     this.statusPanel = null;
     this.cvView = null;
+    this.imuView = null;
     this.isSending = false;
   }
 
@@ -144,6 +148,14 @@ class App {
     });
     this.cvView.init();
 
+    // 11. Vista de SENSORES IMU (Práctica 5.2 integrada en Control + Monitoreo)
+    this.imuView = new ImuView({
+      statusPanel: this.statusPanel,
+      onLog: (msg) => this.log(msg),
+      onCommandSent: () => this.monitoringView?.sincronizarTodo()
+    });
+    this.imuView.init();
+
     // Botón para limpiar logs
     if (this.btnLimpiar) {
       this.btnLimpiar.addEventListener('click', () => {
@@ -170,6 +182,7 @@ class App {
     const tabs = [
       { btn: this.tabControl, view: this.viewControl },
       { btn: this.tabCV, view: this.viewCV, onOpen: () => this.cvView?.onEnterTab() },
+      { btn: this.tabIMU, view: this.viewIMU, onOpen: () => this.imuView?.onEnterTab() },
       { btn: this.tabMonitoreo, view: this.viewMonitoreo, onOpen: () => this.monitoringView.sincronizarTodo() },
       { btn: this.tabAdmin, view: this.viewAdmin, onOpen: () => this.adminView.openAdminView() }
     ];
@@ -180,6 +193,9 @@ class App {
         if (this.viewCV && !this.viewCV.classList.contains('d-none') && view !== this.viewCV) {
           this.cvView?.onLeaveTab();
         }
+        if (this.viewIMU && !this.viewIMU.classList.contains('d-none') && view !== this.viewIMU) {
+          this.imuView?.onLeaveTab();
+        }
         tabs.forEach(t => {
           t.btn?.classList.remove('active');
           t.view?.classList.add('d-none');
@@ -188,7 +204,7 @@ class App {
         view.classList.remove('d-none');
         if (mainEl) {
           mainEl.classList.toggle('admin-wide', view === this.viewAdmin);
-          mainEl.classList.toggle('cv-wide', view === this.viewCV);
+          mainEl.classList.toggle('cv-wide', view === this.viewCV || view === this.viewIMU);
         }
 
         if (onOpen) await onOpen();
@@ -451,6 +467,7 @@ class App {
     this.log(`[UNIDAD] Cambiando canal activo a vehículo #${targetId} (${label})...`);
     this.monitoringView?.resetParaCambioVehiculo();
     this.cvView?.onVehicleChanged(targetId);
+    this.imuView?.onVehicleChanged(targetId);
     wsManager.connect(targetId, this.#getWsAuthOpts());
     this.demoControl?.resetYcargarDemos();
     this.#sincronizarComandosVehiculo();
@@ -596,6 +613,7 @@ class App {
 
       this.syncedCommandsVehicleId = targetVehicleId;
       this.cvView?.setCatalog(activos);
+      this.imuView?.setCatalog(activos);
       this.log(`[CONTROL] ${activos.length} movimientos sincronizados desde RDS para vehículo #${targetVehicleId}.`);
     } catch (err) {
       this.log(`[CONTROL] Mapeo local de respaldo activo (${err.message}).`);

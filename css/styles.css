@@ -1016,3 +1016,133 @@ select:focus-visible {
   margin-bottom: 2px;
   word-break: break-word;
 }
+
+/* ==========================================================================
+   VISTA 5: CONTROL INERCIAL IMU (PRÁCTICA 5.2)
+   ========================================================================== */
+#viewSensoresIMU {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.imu-phone-stage {
+  position: relative;
+  height: 175px;
+  border-radius: 10px;
+  background: radial-gradient(circle at center, rgba(13, 30, 61, 0.85) 0%, rgba(2, 5, 13, 0.96) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 650px;
+  overflow: hidden;
+}
+
+.imu-axis-legend {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.58rem;
+  z-index: 2;
+}
+
+.imu-axis-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(2, 6, 17, 0.85);
+}
+
+.imu-axis-x { color: #f87171; border-left: 2px solid #f87171; }
+.imu-axis-y { color: #4ade80; border-left: 2px solid #4ade80; }
+.imu-axis-z { color: #38bdf8; border-left: 2px solid #38bdf8; }
+
+.imu-phone-3d {
+  width: 78px;
+  height: 136px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #1e293b, #0f172a);
+  border: 2px solid #38bdf8;
+  box-shadow: 0 8px 20px rgba(0, 210, 255, 0.25);
+  padding: 6px;
+  transform-style: preserve-3d;
+  transition: transform 60ms linear;
+}
+
+.imu-phone-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: #040b16;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 3px;
+  text-align: center;
+}
+
+.imu-phone-notch {
+  width: 28px;
+  height: 4px;
+  border-radius: 99px;
+  background: #334155;
+}
+
+.imu-phone-crosshair {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px dashed rgba(56, 189, 248, 0.65);
+}
+
+.imu-hud-text {
+  font-size: 0.56rem;
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.imu-hud-sub {
+  font-size: 0.54rem;
+  color: #94a3b8;
+}
+
+.imu-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.imu-tele-tile {
+  background: rgba(2, 6, 17, 0.85);
+  border: 1px solid rgba(0, 229, 255, 0.16);
+  border-radius: 8px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+}
+
+.imu-hold-btn {
+  background: #0f3a4f;
+  color: #e0f2fe;
+  border: 2px solid #38bdf8;
+  user-select: none;
+  touch-action: none;
+}
+
+.imu-hold-btn:hover {
+  background: #14506c;
+  color: #ffffff;
+}
+
+.imu-hold-btn.holding-active {
+  background: #15803d;
+  border-color: #4ade80;
+  color: #ffffff;
+  box-shadow: 0 0 0 0.2rem rgba(74, 222, 128, 0.3);
+}
