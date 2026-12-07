@@ -189,49 +189,50 @@
 
         <!-- 3.5 BOCINA INTELIGENTE POR VOZ ("MICKEY" ESTILO ALEXA INTEGRADO EN CONTROL) -->
         <div id="voiceAlexaBar" class="voice-alexa-bar">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-            <div class="d-flex align-items-center gap-2 min-w-0">
+          <div class="voice-alexa-top">
+            <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
               <div id="voiceAlexaRing" class="voice-alexa-ring" aria-hidden="true">
                 <i class="bi bi-mic-fill"></i>
               </div>
               <div class="min-w-0">
-                <div class="d-flex align-items-center gap-1">
-                  <span class="fw-bold text-info" style="font-size: 0.68rem;">BOCINA VOZ · "MICKEY"</span>
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <span class="fw-bold text-info voice-alexa-title">BOCINA · "MICKEY"</span>
                   <span id="voiceStatusPill" class="badge bg-secondary" style="font-size: 0.56rem;">En espera</span>
-                </div>
-                <div id="voiceHeardText" class="text-secondary text-truncate" style="font-size: 0.62rem;">
-                  Toca Activar Mickey y di: "Mickey", "Mickey gira derecha", "Mickey girar cabina", "Mickey detente"
                 </div>
               </div>
             </div>
-            <button id="btnVoiceAlexaToggle" type="button" class="btn btn-info btn-sm fw-bold text-dark py-1 px-2 flex-shrink-0" style="font-size: 0.66rem;">
+            <button id="btnVoiceAlexaToggle" type="button" class="btn btn-info btn-sm fw-bold text-dark py-1 px-2 flex-shrink-0 voice-alexa-btn">
               Activar Mickey
             </button>
           </div>
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div class="d-flex align-items-center gap-2" style="font-size: 0.6rem;">
-              <div class="form-check form-switch mb-0">
-                <input id="chkVoiceWakeWord" class="form-check-input" type="checkbox" checked>
-                <label class="form-check-label text-info fw-semibold" for="chkVoiceWakeWord">Solo con "Mickey"</label>
-              </div>
-              <div class="form-check form-switch mb-0">
-                <input id="chkVoiceContinuous" class="form-check-input" type="checkbox" checked>
-                <label class="form-check-label text-light" for="chkVoiceContinuous">Continua</label>
-              </div>
-              <div class="form-check form-switch mb-0">
-                <input id="chkVoiceSpeakBack" class="form-check-input" type="checkbox" checked>
-                <label class="form-check-label text-light" for="chkVoiceSpeakBack">Respuesta voz</label>
-              </div>
+
+          <div id="voiceHeardText" class="voice-alexa-heard text-secondary">
+            Di "Mickey", "Mickey gira derecha", "Mickey girar cabina", "Mickey detente"
+          </div>
+
+          <div class="voice-alexa-options">
+            <div class="form-check form-switch mb-0">
+              <input id="chkVoiceWakeWord" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label text-info fw-semibold" for="chkVoiceWakeWord">Solo "Mickey"</label>
             </div>
-            <div class="d-flex align-items-center gap-1 flex-grow-1" style="max-width: 230px;">
-              <input id="voiceTextInput" type="text" class="form-control form-control-sm bg-black text-light border-secondary py-0 px-2" style="font-size: 0.64rem;" placeholder='Ej: "Mickey gira derecha"'>
-              <button id="btnVoiceTextSend" type="button" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.64rem;" title="Enviar orden escrita">
-                <i class="bi bi-send-fill"></i>
-              </button>
-              <button id="btnVoiceGoMonitoreo" type="button" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.62rem;" title="Ver registros en Monitoreo">
-                <i class="bi bi-activity"></i>
-              </button>
+            <div class="form-check form-switch mb-0">
+              <input id="chkVoiceContinuous" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label text-light" for="chkVoiceContinuous">Continua</label>
             </div>
+            <div class="form-check form-switch mb-0">
+              <input id="chkVoiceSpeakBack" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label text-light" for="chkVoiceSpeakBack">Voz</label>
+            </div>
+          </div>
+
+          <div class="voice-alexa-input-row">
+            <input id="voiceTextInput" type="text" class="form-control form-control-sm bg-black text-light border-secondary voice-alexa-input" placeholder='Escribir orden: "Mickey gira derecha"'>
+            <button id="btnVoiceTextSend" type="button" class="btn btn-outline-info btn-sm py-0 px-2 flex-shrink-0" style="font-size: 0.66rem;" title="Enviar orden escrita" aria-label="Enviar orden escrita">
+              <i class="bi bi-send-fill"></i>
+            </button>
+            <button id="btnVoiceGoMonitoreo" type="button" class="btn btn-outline-light btn-sm py-0 px-2 flex-shrink-0" style="font-size: 0.64rem;" title="Ver registros en Monitoreo" aria-label="Ver registros en Monitoreo">
+              <i class="bi bi-activity"></i>
+            </button>
           </div>
         </div>
 

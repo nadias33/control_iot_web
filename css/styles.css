@@ -1208,3 +1208,253 @@ select:focus-visible {
     box-shadow: 0 0 0 7px rgba(0, 240, 255, 0);
   }
 }
+
+.voice-alexa-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voice-alexa-title {
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+}
+
+.voice-alexa-btn {
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.voice-alexa-heard {
+  font-size: 0.62rem;
+  line-height: 1.25;
+  margin-top: 3px;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.voice-alexa-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 0.62rem;
+}
+
+.voice-alexa-input-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  width: 100%;
+}
+
+.voice-alexa-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.66rem;
+  padding: 2px 7px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ==========================================================================
+   AJUSTE RESPONSIVO MÓVIL (CONTROL + HEADER + VOZ SIN DESBORDAMIENTO)
+   ========================================================================== */
+@media (max-width: 600px) {
+  header.app-header {
+    height: auto;
+    min-height: 44px;
+    padding: 5px 8px;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .brand-title {
+    font-size: 0.74rem;
+    line-height: 1.1;
+  }
+
+  .brand-subtitle {
+    font-size: 0.56rem;
+  }
+
+  .nav-pills-custom {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 2px;
+    border-radius: 12px;
+  }
+
+  .nav-pills-custom .nav-btn {
+    padding: 4px 2px;
+    font-size: 0.58rem;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 9px;
+  }
+
+  .nav-pills-custom .nav-btn i {
+    margin-right: 2px !important;
+    font-size: 0.64rem;
+  }
+
+  .session-strip {
+    padding: 2px 8px;
+  }
+
+  .connectivity-strip {
+    padding: 2px 6px;
+  }
+
+  .status-badge-group {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 4px;
+    font-size: 0.58rem;
+  }
+
+  .status-indicator {
+    font-size: 0.58rem;
+    padding: 1px 4px;
+  }
+
+  main.app-main {
+    padding: 4px 6px;
+    max-width: 100%;
+  }
+
+  .rc-chassis {
+    padding: 6px;
+    border-radius: 14px;
+    justify-content: flex-start;
+    gap: 5px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hud-strip {
+    padding: 3px 6px;
+    margin-bottom: 0;
+  }
+
+  .dual-joystick-stage {
+    flex: 0 0 auto;
+    gap: 5px;
+    margin: 0;
+  }
+
+  .joy-pod {
+    padding: 4px 2px;
+    height: auto;
+    min-width: 0;
+  }
+
+  .joy-pod-title {
+    font-size: 0.56rem;
+    margin-bottom: 2px;
+  }
+
+  .joy-ring {
+    width: clamp(104px, 31vw, 130px);
+    height: clamp(104px, 31vw, 130px);
+  }
+
+  .joy-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  .joy-rim-label {
+    font-size: 0.48rem;
+  }
+
+  .joy-center-pod {
+    padding: 3px 6px;
+    gap: 6px;
+  }
+
+  .emergency-stop-btn {
+    min-width: 92px;
+    height: 34px;
+    font-size: 0.68rem;
+    padding: 0 10px;
+  }
+
+  .fn-switch-dock {
+    padding: 4px;
+    gap: 4px;
+    margin-top: 0;
+  }
+
+  .fn-switch {
+    padding: 5px 2px;
+    font-size: 0.6rem;
+    gap: 3px;
+  }
+
+  .voice-alexa-bar {
+    padding: 6px 7px;
+    margin-top: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .voice-alexa-ring {
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+  }
+
+  .voice-alexa-title {
+    font-size: 0.64rem;
+  }
+
+  .voice-alexa-btn {
+    font-size: 0.62rem;
+    padding: 3px 8px !important;
+  }
+
+  .voice-alexa-heard {
+    font-size: 0.6rem;
+  }
+
+  .voice-alexa-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    font-size: 0.58rem;
+  }
+
+  .voice-alexa-options .form-check {
+    padding-left: 1.9em;
+    min-height: auto;
+  }
+
+  .demo-strip {
+    padding: 4px 5px;
+    margin-top: 0;
+  }
+
+  .terminal-compact {
+    padding: 3px 5px;
+    margin-top: 0;
+  }
+
+  .terminal-feed {
+    height: 28px;
+  }
+
+  footer.app-footer {
+    height: 22px;
+    font-size: 0.58rem;
+  }
+}
