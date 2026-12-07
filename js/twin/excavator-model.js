@@ -20,6 +20,47 @@ import { computePistonGeometry } from './kinematics-engine.js';
 
 const S = SCENE_UNITS_PER_MM; // 100 mm -> 1.0 unidad Three.js
 
+function create970BadgeTexture(THREE) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#e89c19';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Franja horizontal oscura superior e inferior
+  ctx.fillStyle = '#1d222b';
+  ctx.fillRect(0, 8, canvas.width, 8);
+  ctx.fillRect(0, canvas.height - 14, canvas.width, 10);
+
+  // Texto "970" y "TOP" fiel a la fotografía del modelo físico
+  ctx.fillStyle = '#181c22';
+  ctx.font = 'bold 42px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('970', 22, 46);
+
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.fillText('TOP', 68, 70);
+
+  // Triángulo de precaución a la derecha
+  ctx.strokeStyle = '#181c22';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(155, 62);
+  ctx.lineTo(170, 34);
+  ctx.lineTo(185, 62);
+  ctx.closePath();
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createBadgeTexture(THREE, text, bgColor, fgColor, accentColor = null) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -211,13 +252,13 @@ export function buildExcavatorModel(THREE) {
     })
   };
 
-  // Texturas de calcomanía fieles a la foto ("870" y "TRUCK")
-  const tex870 = createBadgeTexture(THREE, '870', '#e89c19', '#16191f', '#16191f');
-  const mat870 = tex870
-    ? new THREE.MeshStandardMaterial({ map: tex870, roughness: 0.38, metalness: 0.15 })
+  // Texturas de calcomanía fieles a la foto ("970 TOP" y "TRUCK")
+  const tex970 = create970BadgeTexture(THREE);
+  const mat870 = tex970
+    ? new THREE.MeshStandardMaterial({ map: tex970, roughness: 0.38, metalness: 0.15 })
     : mats.amber;
 
-  const texTruck = createBadgeTexture(THREE, 'TRUCK', '#e89c19', '#dc2626');
+  const texTruck = createBadgeTexture(THREE, 'TRUCK', '#e89c19', '#b91c1c');
   const matTruck = texTruck
     ? new THREE.MeshStandardMaterial({ map: texTruck, roughness: 0.38, metalness: 0.15 })
     : mats.amber;
@@ -290,11 +331,20 @@ export function buildExcavatorModel(THREE) {
   badgeRight.rotation.y = -Math.PI / 2;
   bodyGroup.add(badgeRight);
 
-  // Cubierta superior de motor gris oscuro (detalle muy marcado en la foto)
+  // Cubierta superior de motor gris oscuro + barandal lateral oscuro (fiel a la foto 970 TOP)
   const engineHood = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.075, 0.34), mats.engineGray);
   engineHood.position.set(0, 0.275, -0.17);
   engineHood.castShadow = true;
   bodyGroup.add(engineHood);
+
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.34), mats.darkSteel);
+  railBar.position.set(0.2, 0.28, -0.18);
+  bodyGroup.add(railBar);
+  [-0.04, -0.18, -0.32].forEach((rz) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.045, 0.015), mats.darkSteel);
+    post.position.set(0.2, 0.255, rz);
+    bodyGroup.add(post);
+  });
 
   // Contrapeso trasero redondeado con pilotos rojos
   const counterweight = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.08), mats.amber);
@@ -344,7 +394,32 @@ export function buildExcavatorModel(THREE) {
   cabRoof.castShadow = true;
   cab.add(cabRoof);
 
-  // Faro LED de trabajo en cabina (activado por LUZ #7)
+  // Rejilla frontal protectora gris oscuro sobre parabrisas (detalle característico de la foto 970 TOP)
+  const grillGroup = new THREE.Group();
+  grillGroup.position.set(0, 0.145, 0.152);
+  [-0.072, -0.036, 0, 0.036, 0.072].forEach((gx) => {
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.22, 0.014), mats.engineGray);
+    vBar.position.set(gx, 0, 0);
+    grillGroup.add(vBar);
+  });
+  [-0.085, 0, 0.085].forEach((gy) => {
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.014, 0.016), mats.engineGray);
+    hBar.position.set(0, gy, 0);
+    grillGroup.add(hBar);
+  });
+  cab.add(grillGroup);
+
+  // Baliza / torreta amarilla en techo de cabina + Faro LED frontal (LUZ #7)
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.35,
+    roughness: 0.2
+  });
+  const roofBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.034, 14), beaconMat);
+  roofBeacon.position.set(0, 0.308, -0.02);
+  cab.add(roofBeacon);
+
   const headlamp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.025), mats.headlight);
   headlamp.name = HIERARCHY_NODE_NAMES.cabLight;
   headlamp.position.set(0, 0.285, 0.148);
@@ -493,12 +568,12 @@ export function buildExcavatorModel(THREE) {
   sideR.castShadow = true;
   bucketPivot.add(sideR);
 
-  // 4 dientes delanteros de excavación
-  const toothGeo = new THREE.ConeGeometry(0.017, 0.065, 4);
+  // 5 dientes delanteros de excavación (contados en la foto de alta resolución 970 TOP)
+  const toothGeo = new THREE.ConeGeometry(0.015, 0.068, 4);
   toothGeo.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 4; i += 1) {
-    const tx = -bW * 0.36 + i * (bW * 0.24);
-    const tooth = new THREE.Mesh(toothGeo, mats.darkSteel);
+  for (let i = 0; i < 5; i += 1) {
+    const tx = -bW * 0.4 + i * (bW * 0.2);
+    const tooth = new THREE.Mesh(toothGeo, mats.bucket);
     tooth.position.set(tx, -0.22, -0.18);
     tooth.castShadow = true;
     bucketPivot.add(tooth);
@@ -554,10 +629,11 @@ export function buildExcavatorModel(THREE) {
     anchorBucketLink.getWorldPosition(tmpB);
     pistonBucket.updateBetweenWorldPoints(tmpA, tmpB, stickPivot);
 
-    // Faro LED cabina (LUZ #7)
+    // Faro LED cabina (LUZ #7) y baliza superior
     mats.headlight.emissiveIntensity = pose.lightOn ? 1.8 : 0;
     mats.headlight.color.setHex(pose.lightOn ? P.headlightOn : P.headlightOff);
     cabSpot.intensity = pose.lightOn ? 3.2 : 0;
+    beaconMat.emissiveIntensity = pose.lightOn || pose.soundPulseMs > 0 ? 1.6 : 0.35;
 
     // Onda visual de bocina/sonido (SONIDO #8)
     if (pose.soundPulseMs > 0) {

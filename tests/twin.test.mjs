@@ -141,3 +141,28 @@ test('InputModalityArbiter mantiene una sola entrada activa y dispara STOP al ca
   assert.equal(r2.changed, true);
   assert.equal(switches.length, 2);
 });
+
+test('Gemelo 3D refleja movimientos WSS sin importar el origen (IMU, Manos CV, Voz Mickey, Joystick)', () => {
+  const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
+  eng.setWsConnected(true);
+
+  const sources = [
+    { origen: 'IMU_INCLINAR_ADELANTE', comando: 'AVANZAR', codigo: 1, ts: '2026-12-07T11:40:01.000Z', t: 1000 },
+    { origen: 'CV_SUBIR_GARRA', comando: 'SUBIR_GARRA', codigo: 5, ts: '2026-12-07T11:40:02.000Z', t: 2000 },
+    { origen: 'VOZ_CABINA_DERECHA', comando: 'CABINA_DERECHA', codigo: 11, ts: '2026-12-07T11:40:03.000Z', t: 3000 },
+    { origen: 'JOY_DER_GIRAR_DERECHA', comando: 'GIRAR_DERECHA', codigo: 4, ts: '2026-12-07T11:40:04.000Z', t: 4000 }
+  ];
+
+  for (const s of sources) {
+    const res = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+      id_vehiculo: 1,
+      comando: s.comando,
+      codigo: s.codigo,
+      origen: s.origen,
+      timestamp: s.ts
+    }, s.t);
+    assert.equal(res.applied, true, `Debió reflejar movimiento de ${s.origen}`);
+    assert.equal(eng.getSnapshot().activeCommand, s.comando);
+    assert.equal(eng.getSnapshot().activeOrigin, s.origen);
+  }
+});

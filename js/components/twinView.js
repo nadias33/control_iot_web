@@ -24,13 +24,15 @@ export class TwinView {
     onLog = null,
     onExecuteCommand = null,
     onGoToMonitoreo = null,
-    onActivateModality = null
+    onActivateModality = null,
+    onToggleVoice = null
   } = {}) {
     this.statusPanel = statusPanel;
     this.onAppLog = onLog;
     this.onExecuteCommand = onExecuteCommand;
     this.onGoToMonitoreo = onGoToMonitoreo;
     this.onActivateModality = onActivateModality;
+    this.onToggleVoice = onToggleVoice;
 
     this.engine = new ExcavatorKinematicsEngine({
       vehicleId: CONFIG.VEHICLE_ID,
@@ -78,6 +80,7 @@ export class TwinView {
       guardAlert: id('twinGuardAlert'),
 
       badgeMode: id('twinBadgeMode'),
+      badgeSource: id('twinSourceBadge'),
       badgePoseLabel: id('twinPoseLabel'),
       badgeFps: id('twinBadgeFps'),
       outLastCmd: id('twinOutLastCmd'),
@@ -92,6 +95,7 @@ export class TwinView {
       btnZoomIn: id('btnTwinZoomIn'),
       btnZoomOut: id('btnTwinZoomOut'),
       btnGoMonitoreo: id('btnTwinGoMonitoreo'),
+      btnVoiceMickey: id('btnTwinVoiceMickey'),
 
       camButtons: document.querySelectorAll('#viewTwin3D [data-twin-cam]'),
       cmdButtons: document.querySelectorAll('#viewTwin3D [data-twin-cmd]'),
@@ -144,6 +148,7 @@ export class TwinView {
     this.els.btnZoomIn?.addEventListener('click', () => this.#zoomCamera(0.82));
     this.els.btnZoomOut?.addEventListener('click', () => this.#zoomCamera(1.22));
     this.els.btnGoMonitoreo?.addEventListener('click', () => this.onGoToMonitoreo?.());
+    this.els.btnVoiceMickey?.addEventListener('click', () => this.onToggleVoice?.());
 
     this.els.camButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -172,11 +177,11 @@ export class TwinView {
       });
     }
 
+    // Escucha SIEMPRE los eventos WSS válidos de TODAS las entradas (Joystick, Gestos CV, Giroscopio IMU, Voz Mickey y Demos)
     const forwardWss = (type, payload) => {
-      const snap = this.engine.getSnapshot();
-      // En modo REAL siempre anima desde eventos WSS válidos; en DEMO solo actualiza estado inicial informativo
-      if (snap.mode === 'REAL' || type === 'ESTADO_INICIAL') {
-        this.engine.applyWssEvent(type, payload, Date.now());
+      const res = this.engine.applyWssEvent(type, payload, Date.now());
+      if (res.applied && this.excavator) {
+        this.excavator.updateFromPose(this.engine.getSnapshot().pose);
       }
     };
 
@@ -541,15 +546,43 @@ export class TwinView {
     } catch (_) {}
   }
 
+  syncVoiceButtonState(listening, awake = false) {
+    const btn = this.els.btnVoiceMickey;
+    if (!btn) return;
+    btn.classList.toggle('btn-danger', listening && !awake);
+    btn.classList.toggle('btn-success', listening && awake);
+    btn.classList.toggle('btn-outline-info', !listening);
+    btn.textContent = listening
+      ? (awake ? 'Mickey te escucha...' : 'Apagar Mickey (Voz)')
+      : 'Hablar con Mickey';
+  }
+
+  #classifyOriginLabel(originStr) {
+    const o = String(originStr || '').toUpperCase();
+    if (o.startsWith('IMU')) return ['Entrada: Giroscopio IMU', 'bg-primary'];
+    if (o.startsWith('CV')) return ['Entrada: Manos CV', 'bg-success'];
+    if (o.startsWith('VOZ')) return ['Entrada: Voz Mickey', 'bg-info text-dark'];
+    if (o.startsWith('JOY') || o.startsWith('CONTROL')) return ['Entrada: Joystick / Control', 'bg-warning text-dark'];
+    if (o.startsWith('TWIN3D')) return ['Entrada: Panel 3D', 'bg-danger'];
+    if (o.startsWith('DEMO')) return ['Entrada: DEMO Local', 'bg-secondary'];
+    return ['Sincronizado WSS (Todas)', 'bg-dark border border-info text-info'];
+  }
+
   #renderEngineState(snap) {
     const isReal = snap.mode === 'REAL';
     if (this.els.badgeMode) {
       this.els.badgeMode.textContent = isReal
         ? (snap.realArmed ? 'REAL ARMADO (WSS)' : 'REAL (DESARMADO)')
-        : 'DEMO LOCAL';
+        : 'DEMO LOCAL · ESPEJO WSS';
       this.els.badgeMode.className = isReal
         ? (snap.realArmed ? 'badge bg-danger text-white' : 'badge bg-warning text-dark')
         : 'badge bg-info text-dark';
+    }
+
+    if (this.els.badgeSource) {
+      const [srcLabel, srcCls] = this.#classifyOriginLabel(snap.activeOrigin);
+      this.els.badgeSource.textContent = srcLabel;
+      this.els.badgeSource.className = `badge ${srcCls}`;
     }
 
     if (this.els.badgePoseLabel) {

@@ -173,24 +173,26 @@ class App {
     });
     this.imuView.init();
 
-    // 12. Bocina Inteligente por Voz (Modo Alexa integrado en Control + Monitoreo)
+    // 12. Bocina Inteligente por Voz (Modo Alexa integrado en Control + 3D + Monitoreo)
     this.voiceControl = new VoiceControl({
       onExecuteCommand: (cmd) => {
         this.inputArbiter.activate(INPUT_MODALITIES.VOZ_MICKEY);
         return this.ejecutarComandoDesdeModulo(cmd);
       },
       onLog: (msg) => this.log(msg),
-      onGoToMonitoreo: () => this.tabMonitoreo?.click()
+      onGoToMonitoreo: () => this.tabMonitoreo?.click(),
+      onListeningState: (listening, awake) => this.twinView?.syncVoiceButtonState(listening, awake)
     });
     this.voiceControl.init();
 
-    // 13. Gemelo Digital 3D (Excavadora 1/64 "870" PBR integrada en CONTROL)
+    // 13. Gemelo Digital 3D (Excavadora 1/64 "970 TOP" PBR sincronizada con Joystick, CV, IMU y Voz)
     this.twinView = new TwinView({
       statusPanel: this.statusPanel,
       onLog: (msg) => this.log(msg),
       onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
       onGoToMonitoreo: () => this.tabMonitoreo?.click(),
-      onActivateModality: () => this.inputArbiter.activate(INPUT_MODALITIES.TWIN_3D)
+      onActivateModality: () => this.inputArbiter.activate(INPUT_MODALITIES.TWIN_3D),
+      onToggleVoice: () => this.voiceControl?.toggleListening()
     });
     this.twinView.init();
 
@@ -237,8 +239,11 @@ class App {
         }
         if (this.viewTwin && !this.viewTwin.classList.contains('d-none') && view !== this.viewTwin) {
           this.twinView?.onLeaveTab();
+          if (view !== this.viewControl) {
+            this.voiceControl?.onLeaveControl();
+          }
         }
-        if (this.viewControl && !this.viewControl.classList.contains('d-none') && view !== this.viewControl) {
+        if (this.viewControl && !this.viewControl.classList.contains('d-none') && view !== this.viewControl && view !== this.viewTwin) {
           this.voiceControl?.onLeaveControl();
         }
         if (modality) {

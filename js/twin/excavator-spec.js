@@ -56,15 +56,15 @@ export const EXCAVATOR_DIMENSIONS_MM = Object.freeze({
 });
 
 export const DIMENSION_DEVIATION_TABLE = Object.freeze([
-  { parte: 'Largo total (reposo)', estimadoMm: 196, modelo3dMm: 196, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (foto 3/4)' },
-  { parte: 'Ancho total entre orugas', estimadoMm: 54, modelo3dMm: 54, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (foto 3/4)' },
-  { parte: 'Alto total (reposo)', estimadoMm: 98, modelo3dMm: 98, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (foto 3/4)' },
+  { parte: 'Largo total (reposo)', estimadoMm: 196, modelo3dMm: 196, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (2 fotos ref.)' },
+  { parte: 'Ancho total entre orugas', estimadoMm: 54, modelo3dMm: 54, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (2 fotos ref.)' },
+  { parte: 'Alto total (reposo)', estimadoMm: 98, modelo3dMm: 98, medidoFisicoMm: null, estado: 'Supuesto escala 1/64 (2 fotos ref.)' },
   { parte: 'Oruga (largo × ancho × alto)', estimadoMm: '78×14×19', modelo3dMm: '78×14×19', medidoFisicoMm: null, estado: 'Bastidor gris 4 ranuras + banda negra' },
-  { parte: 'Plataforma / carrocería 870', estimadoMm: '74×48×24', modelo3dMm: '74×48×24', medidoFisicoMm: null, estado: 'Ámbar + cubierta motor gris + badge 870' },
-  { parte: 'Cabina frontal izquierda', estimadoMm: '30×21×30', modelo3dMm: '30×21×30', medidoFisicoMm: null, estado: 'Blanca con cristales oscuros (fiel a foto)' },
-  { parte: 'Brazo principal (pasador a pasador)', estimadoMm: 96, modelo3dMm: 96, medidoFisicoMm: null, estado: 'Ámbar 2 tramos con pistones dobles' },
-  { parte: 'Brazo secundario (pasador a pasador)', estimadoMm: 60, modelo3dMm: 60, medidoFisicoMm: null, estado: 'Ámbar con pistón de cucharón' },
-  { parte: 'Cucharón metálico (4 dientes)', estimadoMm: '34×25×21', modelo3dMm: '34×25×21', medidoFisicoMm: null, estado: 'Gris metálico con acople oscuro' }
+  { parte: 'Plataforma / carrocería 970 TOP', estimadoMm: '74×48×24', modelo3dMm: '74×48×24', medidoFisicoMm: null, estado: 'Ámbar + motor gris + barandal + badge 970 TOP' },
+  { parte: 'Cabina frontal izquierda', estimadoMm: '30×21×30', modelo3dMm: '30×21×30', medidoFisicoMm: null, estado: 'Blanca + rejilla protectora gris + baliza techo' },
+  { parte: 'Brazo principal (pasador a pasador)', estimadoMm: 96, modelo3dMm: 96, medidoFisicoMm: null, estado: 'Ámbar 2 tramos + decal TRUCK + bloque negro' },
+  { parte: 'Brazo secundario (pasador a pasador)', estimadoMm: 60, modelo3dMm: 60, medidoFisicoMm: null, estado: 'Ámbar + acople articulado oscuro' },
+  { parte: 'Cucharón metálico (5 dientes)', estimadoMm: '34×25×21', modelo3dMm: '34×25×21', medidoFisicoMm: null, estado: 'Gris metálico fiel a foto (5 dientes)' }
 ]);
 
 /**

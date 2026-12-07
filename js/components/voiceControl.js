@@ -10,10 +10,11 @@ const AWAKE_WINDOW_MS = 10000;
  * - Ignora plática de fondo cuando "Solo con Mickey" está activo para evitar disparos accidentales.
  */
 export class VoiceControl {
-  constructor({ onExecuteCommand = null, onLog = null, onGoToMonitoreo = null } = {}) {
+  constructor({ onExecuteCommand = null, onLog = null, onGoToMonitoreo = null, onListeningState = null } = {}) {
     this.onExecuteCommand = onExecuteCommand;
     this.onAppLog = onLog;
     this.onGoToMonitoreo = onGoToMonitoreo;
+    this.onListeningState = onListeningState;
 
     this.catalogMap = buildVoiceCatalogMap();
     this.recognition = null;
@@ -428,6 +429,7 @@ export class VoiceControl {
       this.els.btnToggle.classList.toggle('text-dark', !active);
       this.els.btnToggle.textContent = active ? `Apagar ${WAKE_WORD_NAME}` : `Activar ${WAKE_WORD_NAME}`;
     }
+    this.onListeningState?.(active, awake);
   }
 
   #setStatus(label, badgeClass) {
