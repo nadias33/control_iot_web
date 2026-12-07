@@ -1,6 +1,5 @@
 import { CONFIG } from '../config.js';
 import { api } from '../api/client.js';
-import { authStore } from '../api/authStore.js';
 import { wsManager } from '../websocket/wsManager.js';
 import { OrientationEngine } from '../imu/orientation-engine.js';
 import { ShakeEngine, projectWorldVerticalAccel } from '../imu/shake-engine.js';
@@ -9,46 +8,58 @@ import { ImuCommandController } from '../imu/command-controller.js';
 
 /**
  * Vista integrada de Sensores Inerciales IMU (Práctica 5.2) dentro de RC CONTROLLER.
- * Reutiliza la sesión activa (JWT / Invitado), API REST, WSS y Monitoreo en tiempo real
- * sin modificar Control, Gestos CV, Monitoreo ni Administración.
+ * Calibración promediada de 10 muestras con reposo inicial, sensibilidad suavizada
+ * y envío unificado directo hacia Control y Monitoreo (RDS + WSS).
  */
 export class ImuView {
-  constructor({ statusPanel = null, onLog = null, onCommandSent = null } = {}) {
+  constructor({
+    statusPanel = null,
+    onLog = null,
+    onExecuteCommand = null,
+    onGoToMonitoreo = null,
+    onGoToControl = null
+  } = {}) {
     this.statusPanel = statusPanel;
     this.onAppLog = onLog;
-    this.onCommandSent = onCommandSent;
+    this.onExecuteCommand = onExecuteCommand;
+    this.onGoToMonitoreo = onGoToMonitoreo;
+    this.onGoToControl = onGoToControl;
 
     const imuCfg = CONFIG.IMU || {};
+    this.calibTargetSamples = imuCfg.CALIB_SAMPLES ?? 10;
+    this.calibSettleMs = imuCfg.CALIB_SETTLE_MS ?? 220;
+
     this.orientationEngine = new OrientationEngine({
-      tracksDeadzoneDeg: imuCfg.TRACKS_DEADZONE_DEG ?? 10,
-      tracksThresholdDeg: imuCfg.TRACKS_THRESHOLD_DEG ?? 20,
-      tracksHysteresisDeg: imuCfg.TRACKS_HYSTERESIS_DEG ?? 3,
-      cabinDeadzoneDeg: imuCfg.CABIN_DEADZONE_DEG ?? 15,
-      cabinThresholdDeg: imuCfg.CABIN_THRESHOLD_DEG ?? 28,
-      cabinHysteresisDeg: imuCfg.CABIN_HYSTERESIS_DEG ?? 4,
-      emaAlpha: imuCfg.EMA_ALPHA ?? 0.35
+      tracksDeadzoneDeg: imuCfg.TRACKS_DEADZONE_DEG ?? 18,
+      tracksThresholdDeg: imuCfg.TRACKS_THRESHOLD_DEG ?? 32,
+      tracksHysteresisDeg: imuCfg.TRACKS_HYSTERESIS_DEG ?? 6,
+      cabinDeadzoneDeg: imuCfg.CABIN_DEADZONE_DEG ?? 24,
+      cabinThresholdDeg: imuCfg.CABIN_THRESHOLD_DEG ?? 42,
+      cabinHysteresisDeg: imuCfg.CABIN_HYSTERESIS_DEG ?? 8,
+      emaAlpha: imuCfg.EMA_ALPHA ?? 0.18
     });
 
     this.shakeEngine = new ShakeEngine({
-      thresholdMs2: imuCfg.SHAKE_THRESHOLD_MS2 ?? 5.0,
+      thresholdMs2: imuCfg.SHAKE_THRESHOLD_MS2 ?? 9.0,
       brakeRatio: imuCfg.SHAKE_BRAKE_RATIO ?? 0.5,
       minWindowMs: imuCfg.SHAKE_MIN_WINDOW_MS ?? 100,
-      maxWindowMs: imuCfg.SHAKE_MAX_WINDOW_MS ?? 300,
-      lockoutMs: imuCfg.SHAKE_LOCKOUT_MS ?? 800
+      maxWindowMs: imuCfg.SHAKE_MAX_WINDOW_MS ?? 320,
+      lockoutMs: imuCfg.SHAKE_LOCKOUT_MS ?? 1100
     });
 
     this.controller = new ImuCommandController({
-      stabilityMs: imuCfg.STABILITY_MS ?? 250,
-      shakePulseMs: imuCfg.SHAKE_PULSE_MS ?? 500,
+      stabilityMs: imuCfg.STABILITY_MS ?? 420,
+      shakePulseMs: imuCfg.SHAKE_PULSE_MS ?? 600,
+      minDispatchIntervalMs: 350,
       fallbackCatalog: CONFIG.COMANDOS,
       onDispatch: (packet) => this.#handleDispatch(packet),
       onStateChange: (state) => this.#renderControllerState(state),
-      onLog: (_level, msg) => this.logImu(msg)
+      onLog: (_level, msg) => this.onAppLog?.(`[IMU] ${msg}`)
     });
 
     this.sensors = new SensorManager({
       staleTimeoutMs: imuCfg.SENSOR_STALE_MS ?? 1200,
-      gravityLpfAlpha: imuCfg.GRAVITY_LPF_ALPHA ?? 0.8,
+      gravityLpfAlpha: imuCfg.GRAVITY_LPF_ALPHA ?? 0.85,
       onOrientation: (sample) => this.#onOrientationSample(sample),
       onMotion: (sample) => this.#onMotionSample(sample),
       onStale: (info) => this.#onSensorStale(info),
@@ -62,8 +73,8 @@ export class ImuView {
     this.simulatorRunning = false;
     this.simTickTimer = null;
     this.simValues = { alpha: 0, beta: 0, gamma: 0, azWorld: 0 };
-    this.pendingCorrelation = null;
-    this.dispatchSeq = 0;
+    this.userChoseLocal = false;
+    this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
 
     this.els = {};
   }
@@ -77,7 +88,6 @@ export class ImuView {
     this.#renderEnvironmentAlert();
     this.#renderControllerState(this.controller.getState());
     this.#renderCatalogTable(this.controller.getState().catalog);
-    this.logImu('Laboratorio IMU iniciado en Simulación Local (desarmado).');
   }
 
   #cacheElements() {
@@ -108,18 +118,14 @@ export class ImuView {
       btnResetCal: id('btnImuResetCal'),
       btnModeSim: id('btnImuModeSim'),
       btnModeLive: id('btnImuModeLive'),
-      btnHoldArm: id('btnImuHoldArm'),
+      chkArmed: id('chkImuArmed'),
       btnEmergencyStop: id('btnImuEmergencyStop'),
       auxButtons: document.querySelectorAll('#viewSensoresIMU [data-imu-aux-cmd]'),
 
-      outGesture: id('imuOutGesture'),
-      outGestureMeta: id('imuOutGestureMeta'),
-      outRequestedCmd: id('imuOutRequestedCmd'),
-      outRequestedMeta: id('imuOutRequestedMeta'),
-      outHttpStatus: id('imuOutHttpStatus'),
-      outHttpDetail: id('imuOutHttpDetail'),
-      outWsEvent: id('imuOutWsEvent'),
-      outWsDetail: id('imuOutWsDetail'),
+      outLiveGesture: id('imuLiveGestureBadge'),
+      outLastSync: id('imuLastSyncSummary'),
+      btnGoControl: id('btnImuGoControl'),
+      btnGoMonitoreo: id('btnImuGoMonitoreo'),
 
       chkSimulator: id('chkImuSimulator'),
       simControlsBox: id('imuSimControlsBox'),
@@ -156,30 +162,33 @@ export class ImuView {
       chkInvertGamma: id('imuChkInvertGamma'),
       chkInvertAlpha: id('imuChkInvertAlpha'),
 
-      catalogBody: id('imuCatalogBody'),
-      consoleLog: id('imuConsoleLog'),
-      btnClearLog: id('btnImuClearLog')
+      catalogBody: id('imuCatalogBody')
     };
   }
 
   #bindUiEvents() {
     this.els.btnToggleSensors?.addEventListener('click', () => this.#toggleSensors());
-    this.els.btnCalibrate?.addEventListener('click', () => this.#calibrateNeutral());
+    this.els.btnCalibrate?.addEventListener('click', () => this.#startCalibrationCapture());
     this.els.btnResetCal?.addEventListener('click', () => this.#resetCalibration());
 
+    this.els.btnGoControl?.addEventListener('click', () => this.onGoToControl?.());
+    this.els.btnGoMonitoreo?.addEventListener('click', () => this.onGoToMonitoreo?.());
+
     this.els.btnModeSim?.addEventListener('click', () => {
+      this.userChoseLocal = true;
       const res = this.controller.setMode('SIMULATION');
       if (res.ok) this.#hideGuardAlert();
     });
 
     this.els.btnModeLive?.addEventListener('click', async () => {
+      this.userChoseLocal = false;
       try {
         const lista = await api.getComandos(CONFIG.VEHICLE_ID);
         if (Array.isArray(lista) && lista.length > 0) {
           this.setCatalog(lista);
         }
       } catch (err) {
-        this.#showGuardAlert(`No se pudo verificar catálogo de comandos: ${err?.message || err}`, 'danger');
+        this.#showGuardAlert(`No se pudo cargar catálogo: ${err?.message || err}`, 'danger');
         return;
       }
 
@@ -191,36 +200,30 @@ export class ImuView {
       }
     });
 
-    // Habilitación mantenida (touch + mouse)
-    const holdBtn = this.els.btnHoldArm;
-    if (holdBtn) {
-      const releaseHold = () => {
-        if (this.controller.getState().holdActive) {
-          this.controller.setHoldActive(false);
-        }
-      };
-      holdBtn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        try {
-          holdBtn.setPointerCapture(e.pointerId);
-        } catch (_) {}
-        const isNeutral = Boolean(this.latestOrientationEval && this.latestOrientationEval.isNeutral);
-        const res = this.controller.setHoldActive(true, { isNeutral });
-        if (!res.armed) {
-          this.#showGuardAlert(res.reason || 'No se cumplen condiciones seguras para armar', 'warning');
-        } else {
-          this.#hideGuardAlert();
-        }
-      });
-      holdBtn.addEventListener('pointerup', releaseHold);
-      holdBtn.addEventListener('pointercancel', releaseHold);
-      holdBtn.addEventListener('lostpointercapture', releaseHold);
-      holdBtn.addEventListener('contextmenu', (e) => e.preventDefault());
-    }
+    // Switch de armado ergonómico (exige calibración y postura neutral para encender)
+    this.els.chkArmed?.addEventListener('change', (e) => {
+      const wantsArm = Boolean(e.target.checked);
+      if (!wantsArm) {
+        this.controller.setHoldActive(false);
+        return;
+      }
+      const isNeutral = Boolean(this.latestOrientationEval && this.latestOrientationEval.isNeutral);
+      const res = this.controller.setHoldActive(true, { isNeutral });
+      if (!res.armed) {
+        e.target.checked = false;
+        this.#showGuardAlert(
+          res.reason === 'Falta calibrar posición neutral'
+            ? 'Primero activa los sensores y pulsa "Calibrar" manteniendo quieto el teléfono.'
+            : (res.reason || 'Coloca el teléfono en posición NEUTRAL antes de armar.'),
+          'warning'
+        );
+      } else {
+        this.#hideGuardAlert();
+      }
+    });
 
     this.els.btnEmergencyStop?.addEventListener('click', () => {
       this.controller.triggerEmergencyStop('BOTON_DETENER_IMU', performance.now(), { disarm: true });
-      this.logImu('[PRIORITARIO] Botón DETENER accionado.');
     });
 
     this.els.auxButtons.forEach((btn) => {
@@ -229,7 +232,7 @@ export class ImuView {
         if (cmd) {
           const res = this.controller.triggerAuxCommand(cmd);
           if (!res.ok) {
-            this.#showGuardAlert(res.reason || 'Mantén presionado Armar para accionar mecanismos', 'warning');
+            this.#showGuardAlert(res.reason || 'Activa "Armar envío IMU" para usar mecanismos.', 'warning');
           }
         }
       });
@@ -280,75 +283,26 @@ export class ImuView {
       el?.addEventListener('input', () => this.#applyThresholdControls());
       el?.addEventListener('change', () => this.#applyThresholdControls());
     });
-
-    this.els.btnClearLog?.addEventListener('click', () => {
-      if (!this.els.consoleLog) return;
-      this.els.consoleLog.replaceChildren();
-      this.logImu('Consola IMU limpiada.');
-    });
   }
 
   #bindBackendListeners() {
-    if (this.statusPanel?.onHealthChange) {
-      this.statusPanel.onHealthChange((st) => {
-        this.controller.setConnectivity({
-          apiReachable: Boolean(st.apiOk),
-          wsConnected: st.wsStatus === 'ONLINE'
-        });
-      });
-    } else {
-      wsManager.onStatusChange((status) => {
-        this.controller.setConnectivity({ wsConnected: status === 'ONLINE' });
-      });
-    }
-
-    const handleWsEvent = (eventType, payload) => {
-      const eventVeh = payload?.id_vehiculo ?? payload?.datos?.id_vehiculo;
-      if (eventVeh !== undefined && Number(eventVeh) !== Number(CONFIG.VEHICLE_ID)) {
-        return;
-      }
-
-      const timeStr = this.#formatNow();
-      if (eventType === 'ESTADO_INICIAL') {
-        const cmd = payload?.datos?.comando || 'REPOSO';
-        this.#renderWsCard(`${eventType}: ${cmd}`, `Vehículo #${CONFIG.VEHICLE_ID} · ${timeStr} (estado inicial RDS, no movimiento físico)`);
-        return;
-      }
-
-      if (eventType === 'MOVIMIENTO_INDIVIDUAL') {
-        const cmd = payload?.comando || 'DESCONOCIDO';
-        const cod = payload?.codigo ?? payload?.id_comando ?? '--';
-        const origen = payload?.origen || 'EXT';
-        let corrMsg = '';
-        if (
-          this.pendingCorrelation &&
-          (this.pendingCorrelation.nombre === cmd ||
-            Number(this.pendingCorrelation.codigo) === Number(cod) ||
-            Number(this.pendingCorrelation.id_comando) === Number(payload?.id_comando))
-        ) {
-          const rtt = Math.max(0, Date.now() - this.pendingCorrelation.sentAtMs);
-          corrMsg = ` · Correlación req #${this.pendingCorrelation.seq} (${rtt} ms REST->WSS)`;
-          this.pendingCorrelation = null;
-        }
-        this.#renderWsCard(
-          `${cmd} (Cód: ${cod})`,
-          `Evento WSS [${origen}] · ${timeStr}${corrMsg}. Confirma difusión en servidor (no movimiento físico).`
-        );
-        this.logImu(`[WSS RX] ${cmd} (Cód ${cod}) [${origen}]${corrMsg}`);
-        return;
-      }
-
-      if (eventType === 'ERROR_COMANDO' || eventType === 'ERROR_RDS') {
-        const detalle = payload?.detalle || 'Error reportado por el servidor';
-        this.#renderWsCard(eventType, `${detalle} · ${timeStr}`);
-        this.logImu(`[${eventType}] ${detalle}`);
+    const syncConnectivity = (apiOk, wsOnline) => {
+      this.controller.setConnectivity({ apiReachable: apiOk, wsConnected: wsOnline });
+      // Cuando API+WSS están listos y el simulador está apagado, preselecciona Envío Real (sigue DESARMADO por seguridad)
+      if (apiOk && wsOnline && !this.simulatorRunning && !this.userChoseLocal && this.controller.getState().mode === 'SIMULATION') {
+        this.controller.setMode('LIVE');
       }
     };
 
-    wsManager.on('ESTADO_INICIAL', (p) => handleWsEvent('ESTADO_INICIAL', p));
-    wsManager.on('MOVIMIENTO_INDIVIDUAL', (p) => handleWsEvent('MOVIMIENTO_INDIVIDUAL', p));
-    wsManager.on('ERROR_COMANDO', (p) => handleWsEvent('ERROR_COMANDO', p));
-    wsManager.on('ERROR_RDS', (p) => handleWsEvent('ERROR_RDS', p));
+    if (this.statusPanel?.onHealthChange) {
+      this.statusPanel.onHealthChange((st) => {
+        syncConnectivity(Boolean(st.apiOk), st.wsStatus === 'ONLINE');
+      });
+    } else {
+      wsManager.onStatusChange((status) => {
+        syncConnectivity(this.controller.getState().apiReachable, status === 'ONLINE');
+      });
+    }
   }
 
   #bindSafetyLifecycle() {
@@ -370,23 +324,20 @@ export class ImuView {
       if (e.key === 'Escape' || e.code === 'Space') {
         e.preventDefault();
         this.controller.triggerEmergencyStop(`ATAJO_${e.code}_STOP`, performance.now(), { disarm: true });
-        this.logImu(`[TECLADO] Parada prioritaria (${e.code}).`);
       }
     });
   }
 
   setCatalog(commandsList = []) {
     this.controller.setCatalog(commandsList);
-    const catalog = this.controller.getState().catalog;
-    this.#renderCatalogTable(catalog);
-    this.logImu(`[CATÁLOGO] ${Object.keys(catalog).length} comandos sincronizados para unidad #${CONFIG.VEHICLE_ID}.`);
+    this.#renderCatalogTable(this.controller.getState().catalog);
   }
 
   onVehicleChanged(vehicleId) {
     this.controller.disarmAndStop(`CAMBIO_VEHICULO_${vehicleId}`);
-    this.pendingCorrelation = null;
-    this.#renderHttpCard('Sin solicitudes enviadas', `Canal cambiado a vehículo #${vehicleId}`);
-    this.#renderWsCard('Esperando eventos WSS...', `Vehículo #${vehicleId}`);
+    if (this.els.outLastSync) {
+      this.els.outLastSync.textContent = `Unidad cambiada a #${vehicleId}. Revisa los movimientos en Control y Monitoreo.`;
+    }
   }
 
   onEnterTab() {
@@ -394,6 +345,7 @@ export class ImuView {
   }
 
   onLeaveTab(reason = 'CAMBIO_DE_PESTANA') {
+    this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
     if (this.simulatorRunning) {
       if (this.els.chkSimulator) this.els.chkSimulator.checked = false;
       this.#toggleSimulator(false);
@@ -402,16 +354,15 @@ export class ImuView {
       this.controller.disarmAndStop(reason);
       this.sensors.stop();
       this.controller.setSensorHealthy(false, reason);
-      this.logImu(`[SEGURIDAD] Desarmado seguro (${reason}).`);
     }
   }
 
   async #toggleSensors() {
     if (this.sensors.active) {
+      this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
       this.controller.disarmAndStop('SENSORES_DESACTIVADOS');
       this.sensors.stop();
       this.controller.setSensorHealthy(false, 'Sensores desactivados');
-      this.logImu('[SENSOR] Listeners retirados correctamente.');
       return;
     }
 
@@ -423,43 +374,76 @@ export class ImuView {
     const res = await this.sensors.requestPermissionsAndStart();
     if (res.ok) {
       this.controller.setSensorHealthy(true);
-      this.#hideGuardAlert();
-      this.logImu('[SENSOR] Listeners activos. Sostén el teléfono cómodo y pulsa Calibrar.');
+      this.#showGuardAlert('Sensores activos. Sostén el teléfono en postura cómoda y pulsa "Calibrar".', 'info');
     } else {
       this.controller.setSensorHealthy(false, res.message);
       this.#showGuardAlert(res.message, 'warning');
-      this.logImu(`[SENSOR ERROR] ${res.message}`);
     }
   }
 
-  #calibrateNeutral() {
+  #startCalibrationCapture() {
     if (!this.latestRawOrientation) {
-      this.#showGuardAlert('Activa los sensores o el simulador local antes de calibrar.', 'warning');
+      this.#showGuardAlert('Primero activa los sensores (o el simulador local) antes de calibrar.', 'warning');
       return;
     }
-    const ok = this.orientationEngine.calibrate(this.latestRawOrientation);
-    if (ok) {
-      this.controller.setCalibrated(true);
-      this.shakeEngine.reset();
-      this.latestOrientationEval = this.orientationEngine.evaluate(this.latestRawOrientation);
-      this.#renderTelemetry(this.latestRawOrientation, this.latestOrientationEval, null);
-      this.#hideGuardAlert();
-      this.logImu(
-        `[CALIBRACIÓN] Cero neutral fijado (a=${this.latestRawOrientation.alpha.toFixed(1)}°, b=${this.latestRawOrientation.beta.toFixed(1)}°, g=${this.latestRawOrientation.gamma.toFixed(1)}°).`
-      );
+    // Desarma brevemente mientras promedia 10 muestras estables tras el toque en pantalla
+    if (this.controller.getState().armed) {
+      this.controller.setHoldActive(false);
     }
+
+    if (this.simulatorRunning) {
+      const calRes = this.orientationEngine.calibrateFromSamples([this.latestRawOrientation]);
+      if (calRes.ok) this.#finishCalibration(calRes);
+      return;
+    }
+
+    this.calibCapture = {
+      active: true,
+      settleUntilMs: performance.now() + this.calibSettleMs,
+      samples: []
+    };
+    this.#showGuardAlert('Calibrando... mantén quieto el teléfono medio segundo.', 'info');
+  }
+
+  #finishCalibration(calRes) {
+    this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
+    this.controller.setCalibrated(true);
+    this.shakeEngine.reset();
+    this.latestOrientationEval = this.orientationEngine.evaluate(this.latestRawOrientation);
+    this.#renderTelemetry(this.latestRawOrientation, this.latestOrientationEval, null);
+    this.#showGuardAlert(
+      `Calibración precisa lista (${calRes.samplesUsed} muestras). Ya puedes activar "Armar envío IMU".`,
+      'success'
+    );
+    this.onAppLog?.(
+      `[IMU CALIBRADO] ${calRes.samplesUsed} muestras (a=${calRes.calibration.alpha.toFixed(1)}°, b=${calRes.calibration.beta.toFixed(1)}°, g=${calRes.calibration.gamma.toFixed(1)}°).`
+    );
   }
 
   #resetCalibration() {
+    this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
     this.orientationEngine.resetCalibration();
     this.shakeEngine.reset();
     this.controller.setCalibrated(false);
-    this.logImu('[CALIBRACIÓN] Reiniciada. Vuelve a calibrar antes de armar.');
+    this.#showGuardAlert('Calibración reiniciada. Pulsa "Calibrar" nuevamente.', 'warning');
   }
 
   #onOrientationSample(sample) {
     this.latestRawOrientation = sample;
     this.controller.setSensorHealthy(true);
+
+    if (this.calibCapture.active) {
+      if (sample.nowMs >= this.calibCapture.settleUntilMs) {
+        this.calibCapture.samples.push(sample);
+        if (this.calibCapture.samples.length >= this.calibTargetSamples) {
+          const calRes = this.orientationEngine.calibrateFromSamples(this.calibCapture.samples);
+          if (calRes.ok) this.#finishCalibration(calRes);
+        }
+      }
+      this.#renderTelemetry(sample, this.latestOrientationEval, null);
+      return;
+    }
+
     const evalOut = this.orientationEngine.evaluate(sample);
     this.latestOrientationEval = evalOut;
 
@@ -477,7 +461,7 @@ export class ImuView {
     const shakeEval = this.shakeEngine.processSample({ azWorld, nowMs: motion.nowMs });
     this.latestShakeEval = shakeEval;
 
-    if (this.latestOrientationEval) {
+    if (!this.calibCapture.active && this.latestOrientationEval) {
       this.controller.processSensors(
         { orientationEval: this.latestOrientationEval, shakeEval },
         motion.nowMs
@@ -489,13 +473,11 @@ export class ImuView {
   #onSensorStale(info) {
     this.controller.setSensorHealthy(false, info.message);
     this.#showGuardAlert(info.message, 'danger');
-    this.logImu(`[WATCHDOG] ${info.message}`);
   }
 
   #onSensorError(err) {
     this.controller.setSensorHealthy(false, err.message);
     this.#showGuardAlert(err.message, 'danger');
-    this.logImu(`[SENSOR ERROR] ${err.message}`);
   }
 
   #toggleSimulator(enable) {
@@ -513,14 +495,12 @@ export class ImuView {
       this.#renderSimLabels();
       this.#emitSimulatedFrame();
       this.simTickTimer = window.setInterval(() => this.#emitSimulatedFrame(), 80);
-      this.logImu('[SIMULADOR] Activo en escritorio (restringido a Simulación Local).');
     } else {
       this.els.simControlsBox?.classList.add('d-none');
       this.controller.setSimulatorActive(false);
       if (!this.sensors.active) {
         this.controller.setSensorHealthy(false, 'Simulador apagado');
       }
-      this.logImu('[SIMULADOR] Detenido.');
     }
 
     this.#renderSensorStatus({
@@ -555,7 +535,7 @@ export class ImuView {
     if (!this.simulatorRunning) return;
     const th = this.shakeEngine.getOptions().thresholdMs2;
     const sign = direction === 'UP' ? 1 : -1;
-    const peak = sign * (th + 2.4);
+    const peak = sign * (th + 2.5);
     const brake = -sign * (th * 0.85);
     const t0 = performance.now();
 
@@ -578,67 +558,39 @@ export class ImuView {
       });
     };
 
-    this.logImu(`[SIMULADOR] Inyectando sacudida ${direction === 'UP' ? 'ARRIBA' : 'ABAJO'}...`);
     emitPulse(peak, t0);
     setTimeout(() => emitPulse(brake, t0 + 160), 160);
     setTimeout(() => emitPulse(0, t0 + 260), 260);
   }
 
   async #handleDispatch(packet) {
-    this.dispatchSeq += 1;
-    const seq = this.dispatchSeq;
-
-    if (this.els.outRequestedCmd) {
-      this.els.outRequestedCmd.textContent = `${packet.nombre} (Cód: ${packet.codigo})`;
-    }
-    if (this.els.outRequestedMeta) {
-      this.els.outRequestedMeta.textContent = `${packet.mode} · Req #${seq} (${packet.origen})`;
-    }
-
     if (packet.mode === 'SIMULATION') {
-      this.#renderHttpCard(
-        'SIMULADO LOCAL (sin envío HTTP)',
-        `${packet.nombre} · ${packet.reason}`
-      );
-      this.logImu(`[SIM] Req #${seq}: ${packet.nombre} (${packet.gesture})`);
+      if (this.els.outLastSync) {
+        this.els.outLastSync.textContent = `Simulación local: ${packet.nombre} (cambia a Envío Real AWS para registrar en Monitoreo).`;
+      }
       return;
     }
 
     if (packet.id_comando === null || packet.id_comando === undefined) {
-      this.#renderHttpCard('RECHAZADO (catálogo)', `Comando ${packet.canonicalName} sin id_comando`);
       this.controller.disarmAndStop('CMD_SIN_ID_CATALOGO');
       return;
     }
 
-    this.#renderHttpCard('ENVIANDO HTTP POST...', `POST /movimiento id_comando=${packet.id_comando}`);
-    this.pendingCorrelation = {
-      seq,
-      id_comando: packet.id_comando,
-      codigo: packet.codigo,
-      nombre: packet.nombre,
-      sentAtMs: Date.now()
-    };
-
     try {
-      const resp = (authStore.getGuestToken() && !authStore.getToken())
-        ? await api.postInvitadoMovimiento(packet.id_comando, packet.origen)
-        : await api.postMovimiento(packet.id_comando, packet.origen);
-
-      const acceptedName = resp?.evento?.comando || packet.nombre;
-      const timeStr = this.#formatNow();
-      this.#renderHttpCard(
-        `HTTP 200 OK · ${acceptedName}`,
-        `Req #${seq} aceptado por API AWS · ${timeStr}`
-      );
-      this.logImu(`[REST OK] Req #${seq}: ${acceptedName} (${packet.origen})`);
-      this.onAppLog?.(`[IMU REST OK] ${acceptedName} (${packet.origen})`);
-      this.onCommandSent?.();
+      if (this.onExecuteCommand) {
+        await this.onExecuteCommand({
+          id_comando: packet.id_comando,
+          codigo: packet.codigo,
+          nombre: packet.nombre,
+          origen: packet.origen,
+          sourceLabel: 'IMU'
+        });
+      }
+      if (this.els.outLastSync) {
+        this.els.outLastSync.textContent = `Registrado en Control y Monitoreo: ${packet.nombre} (Cód: ${packet.codigo}).`;
+      }
     } catch (err) {
-      this.pendingCorrelation = null;
-      const errMsg = err?.message || 'Error en petición REST';
-      this.#renderHttpCard(`ERROR HTTP · ${packet.nombre}`, errMsg);
-      this.logImu(`[REST ERROR] Req #${seq}: ${errMsg}`);
-      this.#showGuardAlert(`Envío desarmado por error HTTP: ${errMsg}`, 'danger');
+      this.#showGuardAlert(`Error al registrar movimiento: ${err?.message || err}`, 'danger');
       this.controller.disarmAndStop('ERROR_HTTP_REST');
     }
   }
@@ -662,10 +614,10 @@ export class ImuView {
   }
 
   #applyThresholdControls() {
-    const tracksDz = Number(this.els.rngTracksDz?.value || 10);
-    const tracksTh = Math.max(tracksDz + 2, Number(this.els.rngTracksTh?.value || 20));
-    const cabinDz = Number(this.els.rngCabinDz?.value || 15);
-    const cabinTh = Math.max(cabinDz + 3, Number(this.els.rngCabinTh?.value || 28));
+    const tracksDz = Number(this.els.rngTracksDz?.value || 18);
+    const tracksTh = Math.max(tracksDz + 4, Number(this.els.rngTracksTh?.value || 32));
+    const cabinDz = Number(this.els.rngCabinDz?.value || 24);
+    const cabinTh = Math.max(cabinDz + 5, Number(this.els.rngCabinTh?.value || 42));
 
     this.orientationEngine.updateOptions({
       tracksDeadzoneDeg: tracksDz,
@@ -677,13 +629,13 @@ export class ImuView {
       invertAlpha: Boolean(this.els.chkInvertAlpha?.checked)
     });
     this.shakeEngine.updateOptions({
-      thresholdMs2: Number(this.els.rngShakeTh?.value || 5.0),
-      maxWindowMs: Number(this.els.rngShakeWin?.value || 300),
-      lockoutMs: Number(this.els.rngShakeLock?.value || 800)
+      thresholdMs2: Number(this.els.rngShakeTh?.value || 9.0),
+      maxWindowMs: Number(this.els.rngShakeWin?.value || 320),
+      lockoutMs: Number(this.els.rngShakeLock?.value || 1100)
     });
     this.controller.updateTimings({
-      stabilityMs: Number(this.els.rngStability?.value || 250),
-      shakePulseMs: Number(this.els.rngShakePulse?.value || 500)
+      stabilityMs: Number(this.els.rngStability?.value || 420),
+      shakePulseMs: Number(this.els.rngShakePulse?.value || 600)
     });
 
     this.#updateThresholdLabels();
@@ -728,9 +680,9 @@ export class ImuView {
           ? (oriEval.isNeutral ? 'Calib: NEUTRAL' : 'Calib: ACTIVO')
           : 'Sin calibrar';
       }
-
-      if (this.els.outGesture) this.els.outGesture.textContent = oriEval.gesture;
-      if (this.els.outGestureMeta) this.els.outGestureMeta.textContent = oriEval.reason || '--';
+      if (this.els.outLiveGesture) {
+        this.els.outLiveGesture.textContent = oriEval.gesture;
+      }
 
       if (this.els.phoneModel) {
         const pitchVis = oriEval.calibrated ? oriEval.rel.beta : (oriSample ? oriSample.beta : 0);
@@ -756,10 +708,8 @@ export class ImuView {
         };
         this.els.hudAccelSource.textContent = labels[motionInfo.source] || `Fuente: ${motionInfo.source}`;
       }
-
-      if (motionInfo.shakeEval && motionInfo.shakeEval.triggered) {
-        if (this.els.outGesture) this.els.outGesture.textContent = motionInfo.shakeEval.gesture;
-        if (this.els.outGestureMeta) this.els.outGestureMeta.textContent = motionInfo.shakeEval.reason;
+      if (motionInfo.shakeEval && motionInfo.shakeEval.triggered && this.els.outLiveGesture) {
+        this.els.outLiveGesture.textContent = motionInfo.shakeEval.gesture;
       }
     }
   }
@@ -779,17 +729,11 @@ export class ImuView {
     this.els.btnModeLive?.classList.toggle('active', isLive);
     if (this.els.btnModeLive) {
       this.els.btnModeLive.disabled = state.simulatorActive || !state.apiReachable || !state.wsConnected;
-      this.els.btnModeLive.title = state.simulatorActive
-        ? 'El simulador de escritorio solo opera en Simulación Local'
-        : (state.apiReachable && state.wsConnected
-          ? 'Cambiar a envío real hacia API REST AWS'
-          : 'Requiere API y WSS disponibles para habilitar envío real');
     }
 
-    this.els.btnHoldArm?.classList.toggle('holding-active', state.holdActive);
-
-    if (this.els.outRequestedMeta && !state.armed && !this.els.outRequestedMeta.textContent) {
-      this.els.outRequestedMeta.textContent = `${state.mode} · Desarmado`;
+    if (this.els.chkArmed) {
+      this.els.chkArmed.checked = Boolean(state.armed);
+      this.els.chkArmed.disabled = isLive && (!state.apiReachable || !state.wsConnected);
     }
   }
 
@@ -814,9 +758,9 @@ export class ImuView {
       GIRAR_DERECHA: 'Inclinar derecha (+gamma rel.)',
       CABINA_IZQUIERDA: 'Rotar cabina izq. (+alpha rel.)',
       CABINA_DERECHA: 'Rotar cabina der. (-alpha rel.)',
-      SUBIR_GARRA: 'Sacudida vertical ARRIBA + frenado',
-      BAJAR_GARRA: 'Sacudida vertical ABAJO + frenado',
-      DETENER: 'Neutral / Conflicto / Soltar / STOP',
+      SUBIR_GARRA: 'Sacudida vertical ARRIBA',
+      BAJAR_GARRA: 'Sacudida vertical ABAJO',
+      DETENER: 'Neutral / Conflicto / STOP',
       LUZ: 'Botón auxiliar LUZ',
       SONIDO: 'Botón auxiliar SONIDO',
       VELOCIDAD: 'Botón auxiliar VELOCIDAD',
@@ -846,25 +790,15 @@ export class ImuView {
     const support = SensorManager.checkSupport();
     if (!support.isSecureContext) {
       this.#showGuardAlert(
-        'Contexto sin HTTPS: los sensores del celular requieren HTTPS (GitHub Pages). En PC usa el Simulador Local.',
+        'Los sensores del celular requieren HTTPS (GitHub Pages). En PC usa el Simulador Local.',
         'warning'
       );
     } else if (!support.hasDeviceOrientation || !support.hasDeviceMotion) {
       this.#showGuardAlert(
-        'Este navegador no expone sensores IMU físicos; usa el Simulador Local para pruebas en escritorio.',
+        'Este navegador no expone sensores IMU físicos; usa el Simulador Local en escritorio.',
         'warning'
       );
     }
-  }
-
-  #renderHttpCard(statusText, detailText) {
-    if (this.els.outHttpStatus) this.els.outHttpStatus.textContent = statusText;
-    if (this.els.outHttpDetail) this.els.outHttpDetail.textContent = detailText;
-  }
-
-  #renderWsCard(eventText, detailText) {
-    if (this.els.outWsEvent) this.els.outWsEvent.textContent = eventText;
-    if (this.els.outWsDetail) this.els.outWsDetail.textContent = detailText;
   }
 
   #showGuardAlert(message, tone = 'warning') {
@@ -877,31 +811,5 @@ export class ImuView {
     if (!this.els.guardAlert) return;
     this.els.guardAlert.className = 'alert alert-warning py-1 px-2 mb-2 small d-none';
     this.els.guardAlert.textContent = '';
-  }
-
-  #formatNow() {
-    const d = new Date();
-    const pad = (n, l = 2) => String(n).padStart(l, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-  }
-
-  logImu(message) {
-    if (!this.els.consoleLog) return;
-    const line = document.createElement('div');
-    line.className = 'cv-console-line';
-
-    const ts = document.createElement('span');
-    ts.className = 'text-secondary';
-    ts.textContent = `[${this.#formatNow()}] `;
-
-    line.appendChild(ts);
-    line.appendChild(document.createTextNode(String(message)));
-    this.els.consoleLog.appendChild(line);
-
-    const maxLines = CONFIG.IMU?.MAX_CONSOLE_LINES || 80;
-    while (this.els.consoleLog.children.length > maxLines) {
-      this.els.consoleLog.removeChild(this.els.consoleLog.firstElementChild);
-    }
-    this.els.consoleLog.scrollTop = this.els.consoleLog.scrollHeight;
   }
 }

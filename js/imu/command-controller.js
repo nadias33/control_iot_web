@@ -76,9 +76,9 @@ export class ImuCommandController {
      * }} [deps]
      */
     constructor(deps = {}) {
-        this.stabilityMs = Math.max(50, Number(deps.stabilityMs) || 250);
-        this.shakePulseMs = Math.max(150, Number(deps.shakePulseMs) || 500);
-        this.minDispatchIntervalMs = Math.max(80, Number(deps.minDispatchIntervalMs) || 120);
+        this.stabilityMs = Math.max(50, Number(deps.stabilityMs) || 420);
+        this.shakePulseMs = Math.max(150, Number(deps.shakePulseMs) || 600);
+        this.minDispatchIntervalMs = Math.max(80, Number(deps.minDispatchIntervalMs) || 350);
 
         this.onDispatch = typeof deps.onDispatch === 'function' ? deps.onDispatch : () => {};
         this.onStateChange = typeof deps.onStateChange === 'function' ? deps.onStateChange : () => {};

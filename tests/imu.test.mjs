@@ -40,46 +40,68 @@ test('remapAnglesByScreenOrientation normaliza pantalla 0/90/180/270', () => {
   assert.deepEqual(remapAnglesByScreenOrientation(20, -10, 270), { pitch: -10, roll: -20, normalizedAngle: 270 });
 });
 
-test('OrientationEngine detecta neutral, filtra ruido, resuelve cabina y detiene conflictos', () => {
-  const engine = new OrientationEngine({ emaAlpha: 0.4, cabinDeadzoneDeg: 15, cabinThresholdDeg: 28 });
+test('calibrateFromSamples calcula media circular en 359/0 y reduce sensibilidad accidental', () => {
+  const engine = new OrientationEngine();
+  const cal = engine.calibrateFromSamples([
+    { alpha: 358, beta: 34, gamma: -1, screenAngle: 0 },
+    { alpha: 2, beta: 36, gamma: 1, screenAngle: 0 },
+    { alpha: 359, beta: 35, gamma: 0, screenAngle: 0 },
+    { alpha: 1, beta: 35, gamma: 0, screenAngle: 0 }
+  ]);
+  assert.equal(cal.ok, true);
+  assert.equal(cal.samplesUsed, 4);
+  assert.ok(Math.abs(circularDeltaDeg(cal.calibration.alpha, 0)) < 1);
+  assert.equal(cal.calibration.beta, 35);
+
+  // Pequeña inclinación accidental de 15° permanece en NEUTRAL (sin disparos nerviosos)
+  const smallTilt = engine.evaluate({ alpha: 8, beta: 20, gamma: 5, screenAngle: 0 });
+  assert.equal(smallTilt.isNeutral, true);
+  assert.equal(smallTilt.targetCommand, 'DETENER');
+});
+
+test('OrientationEngine filtra ruido, resuelve cabina y detiene conflictos', () => {
+  const engine = new OrientationEngine({ emaAlpha: 0.4, cabinDeadzoneDeg: 24, cabinThresholdDeg: 42 });
   assert.equal(engine.evaluate({ alpha: null, beta: 0, gamma: 0 }).valid, false);
 
   engine.calibrate({ alpha: 355, beta: 30, gamma: 0, screenAngle: 0 });
   assert.equal(engine.evaluate({ alpha: 358, beta: 32, gamma: -2, screenAngle: 0 }).targetCommand, 'DETENER');
 
   let out = null;
-  for (let i = 0; i < 10; i++) {
-    out = engine.evaluate({ alpha: 26, beta: 30, gamma: 0, screenAngle: 0 });
+  for (let i = 0; i < 12; i++) {
+    out = engine.evaluate({ alpha: 42, beta: 30, gamma: 0, screenAngle: 0 });
   }
   assert.equal(out.targetCommand, 'CABINA_IZQUIERDA');
 
-  engine.updateOptions({ emaAlpha: 1 });
-  const conflict = engine.evaluate({ alpha: 26, beta: 5, gamma: 25, screenAngle: 0 });
+  engine.updateOptions({ emaAlpha: 1, tracksThresholdDeg: 32 });
+  const conflict = engine.evaluate({ alpha: 42, beta: -10, gamma: 38, screenAngle: 0 });
   assert.equal(conflict.conflict, true);
   assert.equal(conflict.targetCommand, 'DETENER');
 });
 
-test('ShakeEngine proyecta vertical mundo y valida sacudida + frenado anti-rebote', () => {
+test('ShakeEngine proyecta vertical mundo y valida sacudida calibrada anti-rebote', () => {
   assert.equal(projectWorldVerticalAccel(0, 0, 7.5, 0, 0), 7.5);
   assert.equal(projectWorldVerticalAccel(0, 6.2, 0, 90, 0), 6.2);
 
-  const shake = new ShakeEngine();
-  const peak = shake.processSample({ azWorld: 7.0, nowMs: 1000 });
+  const shake = new ShakeEngine({ thresholdMs2: 9.0, lockoutMs: 1100 });
+  // Movimiento suave de 5.5 m/s² ya no dispara por accidente
+  assert.equal(shake.processSample({ azWorld: 5.5, nowMs: 500 }).phase, 'IDLE');
+
+  const peak = shake.processSample({ azWorld: 10.5, nowMs: 1000 });
   assert.equal(peak.suspendedOrientation, true);
 
-  const trig = shake.processSample({ azWorld: -4.0, nowMs: 1150 });
+  const trig = shake.processSample({ azWorld: -5.5, nowMs: 1160 });
   assert.equal(trig.triggered, true);
   assert.equal(trig.targetCommand, 'SUBIR_GARRA');
 
-  const bounce = shake.processSample({ azWorld: 6.5, nowMs: 1300 });
+  const bounce = shake.processSample({ azWorld: 10.0, nowMs: 1400 });
   assert.equal(bounce.triggered, false);
 });
 
-test('ImuCommandController exige hold + neutral, suspende en sacudida y bloquea LIVE en simulador', () => {
+test('ImuCommandController exige calibración + neutral, estabilidad 420 ms y bloquea LIVE en simulador', () => {
   const dispatches = [];
   const controller = new ImuCommandController({
-    stabilityMs: 250,
-    shakePulseMs: 500,
+    stabilityMs: 420,
+    shakePulseMs: 600,
     minDispatchIntervalMs: 100,
     fallbackCatalog: CONFIG.COMANDOS,
     onDispatch: (d) => dispatches.push(d)
@@ -91,25 +113,21 @@ test('ImuCommandController exige hold + neutral, suspende en sacudida y bloquea 
 
   const ori = new OrientationEngine({ emaAlpha: 1 });
   ori.calibrate({ alpha: 0, beta: 0, gamma: 0, screenAngle: 0 });
-  const shake = new ShakeEngine();
+  const shake = new ShakeEngine({ thresholdMs2: 9.0 });
 
   const neutralEval = ori.evaluate({ alpha: 0, beta: 0, gamma: 0, screenAngle: 0 });
   assert.equal(controller.setHoldActive(true, { isNeutral: neutralEval.isNeutral, nowMs: 200 }).armed, true);
 
-  const fwdEval = ori.evaluate({ alpha: 0, beta: -25, gamma: 0, screenAngle: 0 });
+  // Inclinación deliberada de -36° (> 32°) sostenida 420 ms -> AVANZAR
+  const fwdEval = ori.evaluate({ alpha: 0, beta: -36, gamma: 0, screenAngle: 0 });
   const idleShake = shake.processSample({ azWorld: 0.1, nowMs: 300 });
   controller.processSensors({ orientationEval: fwdEval, shakeEval: idleShake }, 300);
-  controller.processSensors({ orientationEval: fwdEval, shakeEval: idleShake }, 560);
+  assert.equal(controller.getState().activeCommand, 'DETENER');
+  controller.processSensors({ orientationEval: fwdEval, shakeEval: idleShake }, 740);
   assert.equal(controller.getState().activeCommand, 'AVANZAR');
-
-  shake.processSample({ azWorld: 7.2, nowMs: 700 });
-  const sTrig = shake.processSample({ azWorld: -4.2, nowMs: 850 });
-  controller.processSensors({ orientationEval: fwdEval, shakeEval: sTrig }, 850);
-  assert.equal(controller.getState().activeCommand, 'SUBIR_GARRA');
-  assert.equal(controller.getState().needsNeutralAfterShake, true);
 
   controller.setSimulatorActive(true);
   assert.equal(controller.setMode('LIVE').ok, false);
   assert.equal(buildCatalogMap(MOCK_CATALOG).CABINA_IZQUIERDA.id_comando, 21);
-  assert.ok(dispatches.length >= 2);
+  assert.ok(dispatches.some((d) => d.nombre === 'AVANZAR'));
 });

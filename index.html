@@ -187,6 +187,50 @@
         </div>
         <div id="excavatorExtraRow" class="excavator-aux-row d-none"></div>
 
+        <!-- 3.5 BOCINA INTELIGENTE POR VOZ (MODO ALEXA INTEGRADO EN CONTROL) -->
+        <div id="voiceAlexaBar" class="voice-alexa-bar">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <div id="voiceAlexaRing" class="voice-alexa-ring" aria-hidden="true">
+                <i class="bi bi-mic-fill"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="d-flex align-items-center gap-1">
+                  <span class="fw-bold text-info" style="font-size: 0.68rem;">BOCINA VOZ (MODO ALEXA)</span>
+                  <span id="voiceStatusPill" class="badge bg-secondary" style="font-size: 0.56rem;">En espera</span>
+                </div>
+                <div id="voiceHeardText" class="text-secondary text-truncate" style="font-size: 0.62rem;">
+                  Toca Activar Bocina y di: "gira derecha", "girar cabina", "avanza", "sube la pala", "detente"
+                </div>
+              </div>
+            </div>
+            <button id="btnVoiceAlexaToggle" type="button" class="btn btn-info btn-sm fw-bold text-dark py-1 px-2 flex-shrink-0" style="font-size: 0.66rem;">
+              Activar Bocina
+            </button>
+          </div>
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2" style="font-size: 0.6rem;">
+              <div class="form-check form-switch mb-0">
+                <input id="chkVoiceContinuous" class="form-check-input" type="checkbox" checked>
+                <label class="form-check-label text-light" for="chkVoiceContinuous">Escucha continua</label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input id="chkVoiceSpeakBack" class="form-check-input" type="checkbox" checked>
+                <label class="form-check-label text-light" for="chkVoiceSpeakBack">Voz Alexa</label>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-grow-1" style="max-width: 240px;">
+              <input id="voiceTextInput" type="text" class="form-control form-control-sm bg-black text-light border-secondary py-0 px-2" style="font-size: 0.64rem;" placeholder='Ej: "gira derecha" o "girar cabina"'>
+              <button id="btnVoiceTextSend" type="button" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.64rem;" title="Enviar orden de voz escrita">
+                <i class="bi bi-send-fill"></i>
+              </button>
+              <button id="btnVoiceGoMonitoreo" type="button" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.62rem;" title="Ver registros en Monitoreo">
+                <i class="bi bi-activity"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- 4. BARRA DE DEMOS COMPACTA -->
         <div class="demo-strip">
           <div class="row g-1 align-items-center">
@@ -1058,25 +1102,23 @@
                   <button id="btnImuResetCal" type="button" class="btn btn-outline-light btn-sm">Reset</button>
                 </div>
 
-                <!-- MODO LOCAL / ENVÍO REAL -->
+                <!-- MODO LOCAL / ENVÍO REAL + SWITCH DE ARMADO -->
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom border-secondary border-opacity-25">
                   <div class="btn-group btn-group-sm" role="group" aria-label="Modo de operación IMU">
                     <button id="btnImuModeSim" type="button" class="btn btn-outline-info active">Simulación Local</button>
                     <button id="btnImuModeLive" type="button" class="btn btn-outline-danger" disabled>Envío Real (AWS)</button>
                   </div>
-                  <span class="text-secondary" style="font-size:0.62rem;">Exige postura neutral antes de armar</span>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="chkImuArmed">
+                    <label class="form-check-label small text-light fw-bold" for="chkImuArmed">Armar envío IMU</label>
+                  </div>
                 </div>
 
-                <!-- HABILITACIÓN MANTENIDA + DETENER PRIORITARIO -->
+                <!-- DETENER PRIORITARIO -->
                 <div class="row g-1">
-                  <div class="col-7">
-                    <button id="btnImuHoldArm" type="button" class="btn imu-hold-btn btn-sm w-100 py-2 fw-bold">
-                      MANTENER PARA ARMAR
-                    </button>
-                  </div>
-                  <div class="col-5">
+                  <div class="col-12">
                     <button id="btnImuEmergencyStop" type="button" class="btn btn-danger btn-sm w-100 py-2 fw-bold" title="Atajo: Espacio o Escape">
-                      <i class="bi bi-exclamation-octagon-fill me-1"></i>DETENER
+                      <i class="bi bi-exclamation-octagon-fill me-1"></i>DETENER (STOP INMEDIATO)
                     </button>
                   </div>
                 </div>
@@ -1142,95 +1184,87 @@
               </div>
             </div>
 
-            <!-- COLUMNA DERECHA: TRAZABILIDAD, UMBRALES, CONSOLA Y TABLA -->
+            <!-- COLUMNA DERECHA: SINCRONIZACIÓN DIRECTA CON CONTROL/MONITOREO, UMBRALES Y TABLA -->
             <div class="col-12 col-lg-6 d-flex flex-column gap-2">
               <div class="cv-card">
-                <div class="small fw-bold text-info text-uppercase mb-1" style="font-size:0.68rem;">
-                  <i class="bi bi-diagram-3 me-1"></i>Trazabilidad IMU en Tiempo Real
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <span class="small fw-bold text-info text-uppercase" style="font-size:0.68rem;">
+                    <i class="bi bi-activity me-1"></i>Registro Directo en Control y Monitoreo
+                  </span>
+                  <span id="imuLiveGestureBadge" class="badge bg-dark border border-info text-info">NEUTRAL</span>
                 </div>
-                <div class="cv-telemetry-grid">
-                  <div class="cv-tele-box">
-                    <div class="cv-tele-label">1. Gesto detectado</div>
-                    <div id="imuOutGesture" class="cv-tele-val text-info">NEUTRAL</div>
-                    <div id="imuOutGestureMeta" class="cv-tele-sub">Esperando lectura calibrada</div>
-                  </div>
-                  <div class="cv-tele-box">
-                    <div class="cv-tele-label">2. Comando solicitado</div>
-                    <div id="imuOutRequestedCmd" class="cv-tele-val text-warning">DETENER</div>
-                    <div id="imuOutRequestedMeta" class="cv-tele-sub">Desarmado · Sin envío</div>
-                  </div>
-                  <div class="cv-tele-box">
-                    <div class="cv-tele-label">3. Aceptación HTTP REST</div>
-                    <div id="imuOutHttpStatus" class="cv-tele-val text-light">Sin solicitudes enviadas</div>
-                    <div id="imuOutHttpDetail" class="cv-tele-sub">Simulación local activa</div>
-                  </div>
-                  <div class="cv-tele-box">
-                    <div class="cv-tele-label">4. Último evento WSS recibido</div>
-                    <div id="imuOutWsEvent" class="cv-tele-val text-success">Sin eventos recibidos</div>
-                    <div id="imuOutWsDetail" class="cv-tele-sub">Confirmación de servidor (no movimiento físico)</div>
-                  </div>
+                <p id="imuLastSyncSummary" class="small text-secondary mb-2" style="font-size:0.68rem;">
+                  Los movimientos confirmados del giroscopio no se quedan aparte: se envían directo a Control y se guardan en Monitoreo (RDS).
+                </p>
+                <div class="d-flex gap-2">
+                  <button id="btnImuGoControl" type="button" class="btn btn-outline-info btn-sm flex-grow-1">
+                    <i class="bi bi-sliders me-1"></i>Ir a Control
+                  </button>
+                  <button id="btnImuGoMonitoreo" type="button" class="btn btn-info btn-sm fw-bold text-dark flex-grow-1">
+                    <i class="bi bi-activity me-1"></i>Ver en Monitoreo
+                  </button>
                 </div>
               </div>
 
-              <!-- PARÁMETROS AJUSTABLES E INVERSIÓN DE SIGNOS -->
+              <!-- PARÁMETROS AJUSTABLES E INVERSIÓN DE SIGNOS (MENOS SENSIBLES POR DEFECTO) -->
               <div class="cv-card">
                 <div class="small fw-bold text-warning text-uppercase mb-1" style="font-size:0.68rem;">
-                  Umbrales IMU y Signos (Teléfono Real)
+                  Sensibilidad Calibrada y Signos (Teléfono Real)
                 </div>
                 <div class="row g-1" style="font-size:0.64rem;">
                   <div class="col-4">
                     <label for="imuRngTracksDz" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>ZM Orugas</span><strong id="imuValTracksDz" class="text-info">10°</strong>
+                      <span>ZM Orugas</span><strong id="imuValTracksDz" class="text-info">18°</strong>
                     </label>
-                    <input id="imuRngTracksDz" type="range" class="form-range" min="4" max="20" step="1">
+                    <input id="imuRngTracksDz" type="range" class="form-range" min="8" max="30" step="1">
                   </div>
                   <div class="col-4">
                     <label for="imuRngTracksTh" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Umb. Orugas</span><strong id="imuValTracksTh" class="text-info">20°</strong>
+                      <span>Umb. Orugas</span><strong id="imuValTracksTh" class="text-info">32°</strong>
                     </label>
-                    <input id="imuRngTracksTh" type="range" class="form-range" min="12" max="45" step="1">
+                    <input id="imuRngTracksTh" type="range" class="form-range" min="18" max="55" step="1">
                   </div>
                   <div class="col-4">
                     <label for="imuRngStability" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Estabilidad</span><strong id="imuValStability" class="text-info">250 ms</strong>
+                      <span>Estabilidad</span><strong id="imuValStability" class="text-info">420 ms</strong>
                     </label>
-                    <input id="imuRngStability" type="range" class="form-range" min="100" max="600" step="25">
+                    <input id="imuRngStability" type="range" class="form-range" min="200" max="800" step="20">
                   </div>
                   <div class="col-4">
                     <label for="imuRngCabinDz" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>ZM Cabina</span><strong id="imuValCabinDz" class="text-info">15°</strong>
+                      <span>ZM Cabina</span><strong id="imuValCabinDz" class="text-info">24°</strong>
                     </label>
-                    <input id="imuRngCabinDz" type="range" class="form-range" min="5" max="25" step="1">
+                    <input id="imuRngCabinDz" type="range" class="form-range" min="10" max="38" step="1">
                   </div>
                   <div class="col-4">
                     <label for="imuRngCabinTh" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Umb. Cabina</span><strong id="imuValCabinTh" class="text-info">28°</strong>
+                      <span>Umb. Cabina</span><strong id="imuValCabinTh" class="text-info">42°</strong>
                     </label>
-                    <input id="imuRngCabinTh" type="range" class="form-range" min="18" max="60" step="1">
+                    <input id="imuRngCabinTh" type="range" class="form-range" min="24" max="70" step="1">
                   </div>
                   <div class="col-4">
                     <label for="imuRngShakeTh" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Sacudida</span><strong id="imuValShakeTh" class="text-warning">5.0 m/s²</strong>
+                      <span>Sacudida</span><strong id="imuValShakeTh" class="text-warning">9.0 m/s²</strong>
                     </label>
-                    <input id="imuRngShakeTh" type="range" class="form-range" min="3.0" max="12.0" step="0.5">
+                    <input id="imuRngShakeTh" type="range" class="form-range" min="5.0" max="15.0" step="0.5">
                   </div>
                   <div class="col-4">
                     <label for="imuRngShakeWin" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Ventana</span><strong id="imuValShakeWin" class="text-light">100-300 ms</strong>
+                      <span>Ventana</span><strong id="imuValShakeWin" class="text-light">100-320 ms</strong>
                     </label>
-                    <input id="imuRngShakeWin" type="range" class="form-range" min="180" max="450" step="20">
+                    <input id="imuRngShakeWin" type="range" class="form-range" min="180" max="480" step="20">
                   </div>
                   <div class="col-4">
                     <label for="imuRngShakeLock" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Bloqueo</span><strong id="imuValShakeLock" class="text-light">800 ms</strong>
+                      <span>Bloqueo</span><strong id="imuValShakeLock" class="text-light">1100 ms</strong>
                     </label>
-                    <input id="imuRngShakeLock" type="range" class="form-range" min="400" max="1500" step="50">
+                    <input id="imuRngShakeLock" type="range" class="form-range" min="500" max="1800" step="50">
                   </div>
                   <div class="col-4">
                     <label for="imuRngShakePulse" class="d-flex justify-content-between text-secondary mb-0">
-                      <span>Pulso pala</span><strong id="imuValShakePulse" class="text-light">500 ms</strong>
+                      <span>Pulso pala</span><strong id="imuValShakePulse" class="text-light">600 ms</strong>
                     </label>
-                    <input id="imuRngShakePulse" type="range" class="form-range" min="250" max="900" step="50">
+                    <input id="imuRngShakePulse" type="range" class="form-range" min="300" max="1000" step="50">
                   </div>
                 </div>
                 <div class="d-flex flex-wrap gap-3 mt-1 pt-1 border-top border-secondary border-opacity-25" style="font-size:0.66rem;">
@@ -1249,23 +1283,12 @@
                 </div>
               </div>
 
-              <!-- CONSOLA IMU -->
-              <div class="cv-card">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <span class="small fw-bold text-info" style="font-size:0.68rem;">
-                    <i class="bi bi-terminal me-1"></i>Consola IMU (máx. 80 líneas)
-                  </span>
-                  <button id="btnImuClearLog" type="button" class="btn btn-link text-secondary text-decoration-none p-0" style="font-size:0.64rem;">Limpiar</button>
-                </div>
-                <div id="imuConsoleLog" class="cv-console-feed"></div>
-              </div>
-
               <!-- TABLA DE CATÁLOGO -->
               <div class="cv-card">
                 <div class="small fw-bold text-info text-uppercase mb-1" style="font-size:0.68rem;">
                   Catálogo Real y Gestos IMU
                 </div>
-                <div class="table-responsive" style="max-height:150px;">
+                <div class="table-responsive" style="max-height:190px;">
                   <table class="table table-dark table-sm align-middle mb-0" style="font-size:0.64rem;">
                     <thead>
                       <tr class="text-secondary">

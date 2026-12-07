@@ -10,6 +10,7 @@ import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
 import { CvView } from './components/cvView.js';
 import { ImuView } from './components/imuView.js';
+import { VoiceControl } from './components/voiceControl.js';
 
 class App {
   constructor() {
@@ -52,6 +53,7 @@ class App {
     this.statusPanel = null;
     this.cvView = null;
     this.imuView = null;
+    this.voiceControl = null;
     this.isSending = false;
   }
 
@@ -118,6 +120,7 @@ class App {
       if (Number(comandoId) === Number(this.stopCommandId)) {
         this.joyLeft?.resetToCenter(true);
         this.joyRight?.resetToCenter(true);
+        this.voiceControl?.cancelPendingTimers();
         this.#updateDirectionDisplay('EMERGENCY STOP (REPOSO)', 0);
       } else {
         this.#updateDirectionDisplay(`FUNCIÓN: ${nombreCmd}`, 1);
@@ -148,13 +151,23 @@ class App {
     });
     this.cvView.init();
 
-    // 11. Vista de SENSORES IMU (Práctica 5.2 integrada en Control + Monitoreo)
+    // 11. Vista de SENSORES IMU (calibrada, registro directo en Control y Monitoreo)
     this.imuView = new ImuView({
       statusPanel: this.statusPanel,
       onLog: (msg) => this.log(msg),
-      onCommandSent: () => this.monitoringView?.sincronizarTodo()
+      onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
+      onGoToMonitoreo: () => this.tabMonitoreo?.click(),
+      onGoToControl: () => this.tabControl?.click()
     });
     this.imuView.init();
+
+    // 12. Bocina Inteligente por Voz (Modo Alexa integrado en Control + Monitoreo)
+    this.voiceControl = new VoiceControl({
+      onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
+      onLog: (msg) => this.log(msg),
+      onGoToMonitoreo: () => this.tabMonitoreo?.click()
+    });
+    this.voiceControl.init();
 
     // Botón para limpiar logs
     if (this.btnLimpiar) {
@@ -195,6 +208,9 @@ class App {
         }
         if (this.viewIMU && !this.viewIMU.classList.contains('d-none') && view !== this.viewIMU) {
           this.imuView?.onLeaveTab();
+        }
+        if (this.viewControl && !this.viewControl.classList.contains('d-none') && view !== this.viewControl) {
+          this.voiceControl?.onLeaveControl();
         }
         tabs.forEach(t => {
           t.btn?.classList.remove('active');
@@ -614,6 +630,7 @@ class App {
       this.syncedCommandsVehicleId = targetVehicleId;
       this.cvView?.setCatalog(activos);
       this.imuView?.setCatalog(activos);
+      this.voiceControl?.setCatalog(activos);
       this.log(`[CONTROL] ${activos.length} movimientos sincronizados desde RDS para vehículo #${targetVehicleId}.`);
     } catch (err) {
       this.log(`[CONTROL] Mapeo local de respaldo activo (${err.message}).`);
@@ -632,6 +649,44 @@ class App {
         this.hudDigitalCenter.textContent = texto.split(': ')[1] || texto;
         this.hudDigitalCenter.className = 'digital-hud-value text-info';
       }
+    }
+  }
+
+  async ejecutarComandoDesdeModulo({ id_comando, nombre, origen, sourceLabel = 'MOD' }) {
+    const isStop = Number(id_comando) === Number(this.stopCommandId) || String(nombre).toUpperCase() === 'DETENER';
+    if (isStop) {
+      this.#updateDirectionDisplay(`${sourceLabel}: REPOSO (DETENER)`, 0);
+    } else {
+      this.#updateDirectionDisplay(`${sourceLabel}: ${nombre}`, 1);
+    }
+
+    if (this.badgeOperacion) {
+      this.badgeOperacion.className = 'badge bg-warning text-dark';
+      this.badgeOperacion.textContent = 'ENVIANDO...';
+    }
+
+    try {
+      this.log(`[${sourceLabel}] Enviando ${nombre} (#${id_comando}) -> ${origen}`);
+      const resp = (authStore.getGuestToken() && !authStore.getToken())
+        ? await api.postInvitadoMovimiento(id_comando, origen)
+        : await api.postMovimiento(id_comando, origen);
+
+      const accepted = resp?.evento?.comando || nombre;
+      this.log(`[${sourceLabel} OK] Registrado en RDS y Monitoreo: ${accepted}`);
+      if (this.badgeOperacion) {
+        this.badgeOperacion.className = 'badge bg-success';
+        this.badgeOperacion.textContent = accepted;
+      }
+      this.monitoringView?.sincronizarTodo();
+      return resp;
+    } catch (err) {
+      if (this.badgeOperacion) {
+        this.badgeOperacion.className = 'badge bg-danger';
+        this.badgeOperacion.textContent = 'ERROR';
+      }
+      this.log(`[${sourceLabel} ERROR] ${err.message}`);
+      this.#showToast(`Error ${sourceLabel}`, err.message);
+      throw err;
     }
   }
 

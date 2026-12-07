@@ -5,13 +5,13 @@
  */
 
 export const DEFAULT_ORIENTATION_OPTIONS = Object.freeze({
-    tracksDeadzoneDeg: 10,
-    tracksThresholdDeg: 20,
-    tracksHysteresisDeg: 3,
-    cabinDeadzoneDeg: 15,
-    cabinThresholdDeg: 28,
-    cabinHysteresisDeg: 4,
-    emaAlpha: 0.35,
+    tracksDeadzoneDeg: 18,
+    tracksThresholdDeg: 32,
+    tracksHysteresisDeg: 6,
+    cabinDeadzoneDeg: 24,
+    cabinThresholdDeg: 42,
+    cabinHysteresisDeg: 8,
+    emaAlpha: 0.18,
     invertBeta: false,
     invertGamma: false,
     invertAlpha: false,
@@ -90,21 +90,21 @@ export class OrientationEngine {
 
     updateOptions(partial = {}) {
         const next = { ...this.options, ...partial };
-        next.tracksDeadzoneDeg = clamp(Number(next.tracksDeadzoneDeg) || 10, 2, 40);
+        next.tracksDeadzoneDeg = clamp(Number(next.tracksDeadzoneDeg) || 18, 4, 40);
         next.tracksThresholdDeg = clamp(
-            Math.max(Number(next.tracksThresholdDeg) || 20, next.tracksDeadzoneDeg + 2),
-            5,
+            Math.max(Number(next.tracksThresholdDeg) || 32, next.tracksDeadzoneDeg + 4),
+            10,
             65
         );
-        next.tracksHysteresisDeg = clamp(Number(next.tracksHysteresisDeg) || 3, 0, 10);
-        next.cabinDeadzoneDeg = clamp(Number(next.cabinDeadzoneDeg) || 15, 2, 50);
+        next.tracksHysteresisDeg = clamp(Number(next.tracksHysteresisDeg) || 6, 0, 14);
+        next.cabinDeadzoneDeg = clamp(Number(next.cabinDeadzoneDeg) || 24, 5, 50);
         next.cabinThresholdDeg = clamp(
-            Math.max(Number(next.cabinThresholdDeg) || 28, next.cabinDeadzoneDeg + 3),
-            8,
+            Math.max(Number(next.cabinThresholdDeg) || 42, next.cabinDeadzoneDeg + 5),
+            12,
             80
         );
-        next.cabinHysteresisDeg = clamp(Number(next.cabinHysteresisDeg) || 4, 0, 12);
-        next.emaAlpha = clamp(Number(next.emaAlpha) || 0.35, 0.05, 1);
+        next.cabinHysteresisDeg = clamp(Number(next.cabinHysteresisDeg) || 8, 0, 15);
+        next.emaAlpha = clamp(Number(next.emaAlpha) || 0.18, 0.05, 1);
         next.invertBeta = Boolean(next.invertBeta);
         next.invertGamma = Boolean(next.invertGamma);
         next.invertAlpha = Boolean(next.invertAlpha);
@@ -137,6 +137,47 @@ export class OrientationEngine {
         this.filtered = { initialized: true, alpha: 0, beta: 0, gamma: 0 };
         this.activeAxis = null;
         return true;
+    }
+
+    /**
+     * Calibración promediada con múltiples muestras usando media circular para alpha (0..360°)
+     * y media aritmética para beta/gamma, eliminando vibraciones al tocar la pantalla.
+     * @param {Array<{ alpha: number, beta: number, gamma: number, screenAngle?: number }>} samples
+     */
+    calibrateFromSamples(samples = []) {
+        const valid = (Array.isArray(samples) ? samples : []).filter(
+            (s) => s && isFiniteNumber(s.alpha) && isFiniteNumber(s.beta) && isFiniteNumber(s.gamma)
+        );
+        if (valid.length === 0) {
+            return { ok: false, samplesUsed: 0, calibration: this.getCalibration() };
+        }
+
+        let sinSum = 0;
+        let cosSum = 0;
+        let betaSum = 0;
+        let gammaSum = 0;
+        for (const s of valid) {
+            const rad = (s.alpha * Math.PI) / 180;
+            sinSum += Math.sin(rad);
+            cosSum += Math.cos(rad);
+            betaSum += s.beta;
+            gammaSum += s.gamma;
+        }
+
+        const avgAlphaRad = Math.atan2(sinSum / valid.length, cosSum / valid.length);
+        const avgAlpha = ((avgAlphaRad * 180) / Math.PI + 360) % 360;
+        const avgBeta = betaSum / valid.length;
+        const avgGamma = gammaSum / valid.length;
+        const lastScreenAngle = Number(valid[valid.length - 1].screenAngle) || 0;
+
+        this.calibrate({
+            alpha: Number(avgAlpha.toFixed(2)),
+            beta: Number(avgBeta.toFixed(2)),
+            gamma: Number(avgGamma.toFixed(2)),
+            screenAngle: lastScreenAngle,
+        });
+
+        return { ok: true, samplesUsed: valid.length, calibration: this.getCalibration() };
     }
 
     resetCalibration() {
