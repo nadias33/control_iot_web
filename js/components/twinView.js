@@ -35,11 +35,7 @@ export class TwinView {
     this.onActivateModality = onActivateModality;
     this.onToggleVoice = onToggleVoice;
 
-    this.engine = new ExcavatorKinematicsEngine({
-      vehicleId: CONFIG.VEHICLE_ID,
-      onStateChange: (snap) => this.#renderEngineState(snap)
-    });
-
+    this.els = {};
     this.catalogByName = {};
     this.THREE = null;
     this.scene = null;
@@ -61,7 +57,10 @@ export class TwinView {
     this.fpsAccumMs = 0;
     this.apiOk = false;
 
-    this.els = {};
+    this.engine = new ExcavatorKinematicsEngine({
+      vehicleId: CONFIG.VEHICLE_ID,
+      onStateChange: (snap) => this.#renderEngineState(snap)
+    });
   }
 
   init() {
@@ -542,9 +541,16 @@ export class TwinView {
         return true;
       } catch (err) {
         this.els.loadingBox?.classList.add('d-none');
+        const errText = `No se pudo iniciar WebGL/Three.js: ${err?.message || 'Error de gráficos 3D'}`;
         if (this.els.errorBox) {
-          this.els.errorBox.textContent = `No se pudo iniciar WebGL/Three.js: ${err?.message || 'Error de gráficos 3D'}`;
+          this.els.errorBox.textContent = errText;
           this.els.errorBox.classList.remove('d-none');
+        }
+        if (this.activeHostEl && this.activeHostEl !== this.els.canvasHost) {
+          const msgDiv = document.createElement('div');
+          msgDiv.className = 'twin-dock-placeholder text-warning px-2 text-center';
+          msgDiv.textContent = errText;
+          this.activeHostEl.replaceChildren(msgDiv);
         }
         this.onAppLog?.(`[3D ERROR] ${err?.message || err}`);
         return false;
@@ -677,6 +683,7 @@ export class TwinView {
   }
 
   #renderEngineState(snap) {
+    if (!this.els) return;
     const isReal = snap.mode === 'REAL';
     if (this.els.badgeMode) {
       this.els.badgeMode.textContent = isReal

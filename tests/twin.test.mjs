@@ -218,3 +218,12 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2900);
   assert.equal(eng.getSnapshot().pose.lightOn, false);
 });
+
+test('TwinView se instancia sin lanzar TypeError antes de init() cuando el motor emite estado inicial', async () => {
+  const { TwinView } = await import('../js/components/twinView.js');
+  const tv = new TwinView();
+  assert.equal(tv.engine.getSnapshot().activeCommand, 'DETENER');
+  const res = tv.mirrorCommand({ comando: 'AVANZAR', codigo: 1, origen: 'JOY_IZQ_AVANZAR', isLive: true });
+  assert.equal(res.applied, true);
+  assert.equal(tv.engine.getSnapshot().activeCommand, 'AVANZAR');
+});

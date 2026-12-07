@@ -139,7 +139,10 @@ main.app-main.cv-wide {
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 5px;
+  overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 2px rgba(255, 255, 255, 0.1);
 }
 
@@ -190,8 +193,7 @@ main.app-main.cv-wide {
    CONSOLA DUAL JOYSTICK 360° + SWITCHES MINIMALISTAS (NO. 555-104)
    ========================================================================== */
 .dual-joystick-stage {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: 1fr 94px 1fr;
   align-items: center;
@@ -208,8 +210,8 @@ main.app-main.cv-wide {
   border: 1px solid rgba(0, 240, 255, 0.14);
   border-radius: 14px;
   padding: 6px 4px;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  min-width: 0;
 }
 
 .joy-pod-right {
@@ -234,8 +236,8 @@ main.app-main.cv-wide {
 
 .joy-ring {
   position: relative;
-  width: clamp(134px, 38vw, 168px);
-  height: clamp(134px, 38vw, 168px);
+  width: clamp(122px, 32vw, 152px);
+  height: clamp(122px, 32vw, 152px);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, #09152c 0%, #030816 70%, #02050d 100%);
   border: 2px solid rgba(0, 240, 255, 0.28);
