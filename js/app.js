@@ -36,6 +36,16 @@ class App {
     this.viewMonitoreo = document.getElementById('viewMonitoreo');
     this.viewAdmin = document.getElementById('viewAdmin');
 
+    // Docks 3D en vivo compartidos entre Control, CV e IMU
+    this.twinDockControl = document.getElementById('twinDockControl');
+    this.twinDockCV = document.getElementById('twinDockCV');
+    this.twinDockIMU = document.getElementById('twinDockIMU');
+    this.btnControlToggle3D = document.getElementById('btnControlToggle3D');
+    this.btnControlOpenFull3D = document.getElementById('btnControlOpenFull3D');
+    this.btnCvOpenFull3D = document.getElementById('btnCvOpenFull3D');
+    this.btnImuOpenFull3D = document.getElementById('btnImuOpenFull3D');
+    this.isControlTwinCollapsed = false;
+
     // Sesión y selector multi-unidad
     this.badgeRol = document.getElementById('badgeRolActivo');
     this.txtUsuario = document.getElementById('txtUsuarioActivo');
@@ -100,9 +110,11 @@ class App {
     this.joyLeft = new Joystick('joyLeftZone', 'joyLeftHandle', (idCmd, nombre, dirKey) => {
       if (dirKey === 'NEUTRAL') {
         this.#updateDirectionDisplay('REPOSO (CENTRO)', 0);
+        this.twinView?.mirrorCommand({ comando: 'DETENER', codigo: 9, origen: 'JOY_NEUTRO', isLive: true });
         this.ejecutarComando(idCmd, 'JOYSTICK_CENTRO_DETENER');
       } else {
         this.#updateDirectionDisplay(`CHASIS: ${nombre}`, 1);
+        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_IZQ_${nombre}`, durationMs: 12000, isLive: true });
         this.ejecutarComando(idCmd, `JOY_IZQ_${nombre}`);
       }
     }, {
@@ -115,9 +127,11 @@ class App {
     this.joyRight = new Joystick('joyRightZone', 'joyRightHandle', (idCmd, nombre, dirKey) => {
       if (dirKey === 'NEUTRAL') {
         this.#updateDirectionDisplay('REPOSO (CENTRO)', 0);
+        this.twinView?.mirrorCommand({ comando: 'DETENER', codigo: 9, origen: 'JOY_NEUTRO', isLive: true });
         this.ejecutarComando(idCmd, 'JOYSTICK_CENTRO_DETENER');
       } else {
         this.#updateDirectionDisplay(`EXCAVADORA: ${nombre}`, 1);
+        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_DER_${nombre}`, durationMs: 12000, isLive: true });
         this.ejecutarComando(idCmd, `JOY_DER_${nombre}`);
       }
     }, {
@@ -134,8 +148,10 @@ class App {
         this.joyRight?.resetToCenter(true);
         this.voiceControl?.cancelPendingTimers();
         this.#updateDirectionDisplay('EMERGENCY STOP (REPOSO)', 0);
+        this.twinView?.mirrorCommand({ comando: 'DETENER', codigo: 9, origen: 'CONTROL_STOP', isLive: true });
       } else {
         this.#updateDirectionDisplay(`FUNCIÓN: ${nombreCmd}`, 1);
+        this.twinView?.mirrorCommand({ comando: nombreCmd, codigo: comandoId, origen: `CONTROL_${nombreCmd}`, isLive: true });
       }
       this.ejecutarComando(comandoId, `CONTROL_${nombreCmd}`);
     });
@@ -156,20 +172,22 @@ class App {
       onEnterGuestMode: (alias) => this.activarModoInvitado(alias)
     });
 
-    // 10. Vista de GESTOS CV (Laboratorio MediaPipe integrado)
+    // 10. Vista de GESTOS CV (Laboratorio MediaPipe integrado + espejo 3D en vivo)
     this.cvView = new CvView({
       statusPanel: this.statusPanel,
-      onLog: (msg) => this.log(msg)
+      onLog: (msg) => this.log(msg),
+      onMotionPreview: (ev) => this.twinView?.mirrorCommand(ev)
     });
     this.cvView.init();
 
-    // 11. Vista de SENSORES IMU (calibrada, registro directo en Control y Monitoreo)
+    // 11. Vista de SENSORES IMU (calibrada, registro directo en Control, 3D y Monitoreo)
     this.imuView = new ImuView({
       statusPanel: this.statusPanel,
       onLog: (msg) => this.log(msg),
       onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
       onGoToMonitoreo: () => this.tabMonitoreo?.click(),
-      onGoToControl: () => this.tabControl?.click()
+      onGoToControl: () => this.tabControl?.click(),
+      onMotionPreview: (ev) => this.twinView?.mirrorCommand(ev)
     });
     this.imuView.init();
 
@@ -185,7 +203,7 @@ class App {
     });
     this.voiceControl.init();
 
-    // 13. Gemelo Digital 3D (Excavadora 1/64 "970 TOP" PBR sincronizada con Joystick, CV, IMU y Voz)
+    // 13. Gemelo Digital 3D (Excavadora 1/64 "970 TOP" PBR sincronizada en vivo en Control, CV, IMU y 3D)
     this.twinView = new TwinView({
       statusPanel: this.statusPanel,
       onLog: (msg) => this.log(msg),
@@ -195,6 +213,11 @@ class App {
       onToggleVoice: () => this.voiceControl?.toggleListening()
     });
     this.twinView.init();
+    this.#setupLiveTwinDocks();
+    // Inicia la excavadora 3D directamente dentro de Control desde el arranque (sin bloquear)
+    if (this.twinDockControl && !this.isControlTwinCollapsed) {
+      this.twinView.mountInHost(this.twinDockControl, 'CONTROL');
+    }
 
     // Botón para limpiar logs
     if (this.btnLimpiar) {
@@ -217,15 +240,75 @@ class App {
     }
   }
 
+  #setupLiveTwinDocks() {
+    this.btnControlToggle3D?.addEventListener('click', () => {
+      this.isControlTwinCollapsed = !this.isControlTwinCollapsed;
+      this.twinDockControl?.classList.toggle('d-none', this.isControlTwinCollapsed);
+      if (this.btnControlToggle3D) {
+        this.btnControlToggle3D.textContent = this.isControlTwinCollapsed ? 'Ver 3D' : 'Ocultar';
+      }
+      if (this.isControlTwinCollapsed) {
+        this.twinView?.unmountPause();
+      } else if (this.viewControl && !this.viewControl.classList.contains('d-none')) {
+        this.twinView?.mountInHost(this.twinDockControl, 'CONTROL');
+      }
+    });
+
+    this.btnControlOpenFull3D?.addEventListener('click', () => this.tabTwin?.click());
+    this.btnCvOpenFull3D?.addEventListener('click', () => this.tabTwin?.click());
+    this.btnImuOpenFull3D?.addEventListener('click', () => this.tabTwin?.click());
+  }
+
   #setupNavigation() {
     const mainEl = document.querySelector('main.app-main');
     const tabs = [
-      { btn: this.tabControl, view: this.viewControl, modality: INPUT_MODALITIES.CONTROL_JOYSTICK },
+      {
+        btn: this.tabControl,
+        view: this.viewControl,
+        modality: INPUT_MODALITIES.CONTROL_JOYSTICK,
+        onOpen: async () => {
+          if (this.twinDockControl && !this.isControlTwinCollapsed) {
+            await this.twinView?.mountInHost(this.twinDockControl, 'CONTROL');
+          } else {
+            this.twinView?.unmountPause();
+          }
+        }
+      },
       { btn: this.tabTwin, view: this.viewTwin, modality: INPUT_MODALITIES.TWIN_3D, onOpen: () => this.twinView?.onEnterTab() },
-      { btn: this.tabCV, view: this.viewCV, modality: INPUT_MODALITIES.GESTOS_CV, onOpen: () => this.cvView?.onEnterTab() },
-      { btn: this.tabIMU, view: this.viewIMU, modality: INPUT_MODALITIES.SENSORES_IMU, onOpen: () => this.imuView?.onEnterTab() },
-      { btn: this.tabMonitoreo, view: this.viewMonitoreo, onOpen: () => this.monitoringView.sincronizarTodo() },
-      { btn: this.tabAdmin, view: this.viewAdmin, onOpen: () => this.adminView.openAdminView() }
+      {
+        btn: this.tabCV,
+        view: this.viewCV,
+        modality: INPUT_MODALITIES.GESTOS_CV,
+        onOpen: async () => {
+          this.cvView?.onEnterTab();
+          await this.twinView?.mountInHost(this.twinDockCV, 'CV');
+        }
+      },
+      {
+        btn: this.tabIMU,
+        view: this.viewIMU,
+        modality: INPUT_MODALITIES.SENSORES_IMU,
+        onOpen: async () => {
+          this.imuView?.onEnterTab();
+          await this.twinView?.mountInHost(this.twinDockIMU, 'IMU');
+        }
+      },
+      {
+        btn: this.tabMonitoreo,
+        view: this.viewMonitoreo,
+        onOpen: () => {
+          this.twinView?.unmountPause();
+          return this.monitoringView.sincronizarTodo();
+        }
+      },
+      {
+        btn: this.tabAdmin,
+        view: this.viewAdmin,
+        onOpen: () => {
+          this.twinView?.unmountPause();
+          return this.adminView.openAdminView();
+        }
+      }
     ];
 
     tabs.forEach(({ btn, view, modality, onOpen }) => {
@@ -691,12 +774,22 @@ class App {
     }
   }
 
-  async ejecutarComandoDesdeModulo({ id_comando, nombre, origen, sourceLabel = 'MOD' }) {
+  async ejecutarComandoDesdeModulo({ id_comando, codigo, nombre, origen, sourceLabel = 'MOD' }) {
     const isStop = Number(id_comando) === Number(this.stopCommandId) || String(nombre).toUpperCase() === 'DETENER';
     if (isStop) {
       this.#updateDirectionDisplay(`${sourceLabel}: REPOSO (DETENER)`, 0);
     } else {
       this.#updateDirectionDisplay(`${sourceLabel}: ${nombre}`, 1);
+    }
+
+    if (sourceLabel !== '3D') {
+      this.twinView?.mirrorCommand({
+        comando: isStop ? 'DETENER' : nombre,
+        codigo: isStop ? 9 : (codigo ?? id_comando),
+        origen,
+        durationMs: 12000,
+        isLive: true
+      });
     }
 
     if (this.badgeOperacion) {

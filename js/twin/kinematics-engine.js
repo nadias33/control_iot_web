@@ -126,6 +126,7 @@ export class ExcavatorKinematicsEngine {
     this.lastEventTimestampMs = 0;
     this.lastEventSignature = '';
     this.lastEventReceivedAtMs = 0;
+    this.lastDiscreteToggle = { cmd: '', atMs: 0 };
 
     // Secuencia DEMO local
     this.demoSequenceActive = false;
@@ -244,6 +245,66 @@ export class ExcavatorKinematicsEngine {
   }
 
   /**
+   * Refleja de inmediato en el modelo 3D cualquier movimiento disparado por el usuario
+   * desde Joysticks, Voz Mickey, Gestos CV o Giroscopio IMU para moverse a la par
+   * de la excavadora física sin esperar ida/vuelta de red y sin doble toggle.
+   */
+  applyLiveMirrorCommand({ comando, codigo, origen = 'CONTROL', durationMs = 12000, isLive = false } = {}, nowMs = Date.now()) {
+    const canonical = resolveCanonicalCommand({ comando, codigo });
+    if (!canonical) {
+      return { applied: false, reason: 'Comando no reconocido para espejo 3D' };
+    }
+
+    const originStr = String(origen || 'CONTROL');
+
+    if (canonical === 'DETENER') {
+      this.demoSequenceActive = false;
+      this.activeCommand = 'DETENER';
+      this.activeOrigin = originStr;
+      this.motionRemainingMs = 0;
+      this.poseStatusLabel = isLive
+        ? 'Sincronizado en vivo · En reposo'
+        : 'Vista espejo · En reposo';
+      this._emit();
+      return { applied: true, canonical };
+    }
+
+    if (canonical === 'DEMO_AUTO') {
+      this.demoSequenceActive = true;
+      this.demoStepIdx = 0;
+      this.demoStepElapsedMs = 0;
+      const first = LOCAL_DEMO_SCRIPT[0];
+      this._activateCommand(first.cmd, originStr, first.durationMs);
+      this.poseStatusLabel = isLive
+        ? 'Sincronizado en vivo · Secuencia DEMO'
+        : 'Vista espejo · Secuencia DEMO';
+      this._emit();
+      return { applied: true, canonical };
+    }
+
+    if (canonical === 'LUZ' || canonical === 'VELOCIDAD' || canonical === 'SONIDO') {
+      if (this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
+        return { applied: false, reason: 'Toggle discreto deduplicado' };
+      }
+      this.lastDiscreteToggle = { cmd: canonical, atMs: nowMs };
+      this._activateCommand(canonical, originStr, durationMs);
+      this.poseStatusLabel = isLive
+        ? 'Sincronizado en vivo · Pose estimada'
+        : 'Vista espejo local (simulación)';
+      this._emit();
+      return { applied: true, canonical };
+    }
+
+    this.demoSequenceActive = false;
+    this._activateCommand(canonical, originStr, durationMs);
+    this.poseStatusLabel = isLive
+      ? 'Sincronizado en vivo · Pose estimada'
+      : 'Vista espejo local (simulación)';
+    this._emit();
+    return { applied: true, canonical };
+  }
+
+  /**
    * Procesa eventos WSS reales con filtrado de vehículo, deduplicación y descarte de obsoletos.
    * En modo REAL anima únicamente a partir de eventos WSS válidos.
    */
@@ -309,13 +370,29 @@ export class ExcavatorKinematicsEngine {
       return { applied: true, canonical };
     }
 
-    const durMs = Number.isFinite(Number(data.duracion_ms))
-      ? clamp(Number(data.duracion_ms), 200, 8000)
-      : this.limits.defaultCommandDurationMs;
+    const hasExplicitDur = Number.isFinite(Number(data.duracion_ms));
+    const durMs = hasExplicitDur
+      ? clamp(Number(data.duracion_ms), 200, 15000)
+      : (this.activeCommand === canonical && this.motionRemainingMs > this.limits.defaultCommandDurationMs
+        ? this.motionRemainingMs
+        : this.limits.defaultCommandDurationMs);
+
+    const originStr = String(data.origen || payload.origen || `WSS_${tipo}`);
+
+    // Evita doble toggle en LUZ / VELOCIDAD / SONIDO cuando ya se reflejó localmente hace < 700 ms
+    if (canonical === 'LUZ' || canonical === 'VELOCIDAD' || canonical === 'SONIDO') {
+      if (this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
+        this.activeOrigin = originStr;
+        this.poseStatusLabel = 'Sincronizado WSS · Pose estimada';
+        this._emit();
+        return { applied: true, canonical, deduplicatedToggle: true };
+      }
+      this.lastDiscreteToggle = { cmd: canonical, atMs: nowMs };
+    }
 
     // En modo REAL (o vista espejo WSS), anima a partir del evento validado
     this.demoSequenceActive = false;
-    this._activateCommand(canonical, String(data.origen || payload.origen || `WSS_${tipo}`), durMs);
+    this._activateCommand(canonical, originStr, durMs);
     this.poseStatusLabel = 'Pose estimada · Evento WSS (sin encoders físicos)';
     this._emit();
     return { applied: true, canonical };
@@ -351,7 +428,7 @@ export class ExcavatorKinematicsEngine {
     }
 
     this.activeCommand = canonical;
-    this.motionRemainingMs = clamp(Number(durationMs) || this.limits.defaultCommandDurationMs, 150, 10000);
+    this.motionRemainingMs = clamp(Number(durationMs) || this.limits.defaultCommandDurationMs, 150, 15000);
   }
 
   /**

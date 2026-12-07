@@ -119,6 +119,25 @@
           </div>
         </div>
 
+        <!-- 1.5 VISOR 3D EN VIVO INTEGRADO EN CONTROL (SE MUEVE A LA PAR DE LA EXCAVADORA FÍSICA) -->
+        <div id="twinControlCard" class="twin-dock-card">
+          <div class="twin-dock-header">
+            <div class="d-flex align-items-center gap-1 min-w-0">
+              <i class="bi bi-box text-info"></i>
+              <span class="twin-dock-title text-truncate">Excavadora 3D en vivo</span>
+              <span id="twinMiniCmdControl" class="badge bg-dark border border-secondary text-secondary font-monospace" style="font-size: 0.56rem;">DETENER</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              <button id="btnControlReset3D" type="button" class="btn btn-outline-warning btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Centrar excavadora 3D">Centrar</button>
+              <button id="btnControlOpenFull3D" type="button" class="btn btn-outline-info btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Abrir visor 3D ampliado">3D</button>
+              <button id="btnControlToggle3D" type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Ocultar o mostrar vista 3D">Ocultar</button>
+            </div>
+          </div>
+          <div id="twinDockControl" class="twin-dock-stage twin-dock-control" aria-label="Vista previa 3D en vivo de la excavadora">
+            <div class="twin-dock-placeholder">Cargando modelo 3D "970 TOP"...</div>
+          </div>
+        </div>
+
         <!-- 2. CONSOLA DUAL JOYSTICK (8 MOVIMIENTOS EN PALANCAS + STOP CENTRAL) -->
         <div class="dual-joystick-stage">
 
@@ -945,8 +964,26 @@
               </div>
             </div>
 
-            <!-- COLUMNA DERECHA: TELEMETRÍA SEPARADA + AJUSTES + CONSOLA ACOTADA -->
+            <!-- COLUMNA DERECHA: VISOR 3D EN VIVO + TELEMETRÍA SEPARADA + AJUSTES + CONSOLA ACOTADA -->
             <div class="col-12 col-lg-5 d-flex flex-column gap-2">
+              <div class="cv-card">
+                <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                  <div class="d-flex align-items-center gap-1 min-w-0">
+                    <span class="small fw-bold text-info text-uppercase text-truncate" style="font-size:0.66rem;">
+                      <i class="bi bi-box me-1"></i>Excavadora 3D en vivo (Manos)
+                    </span>
+                    <span id="twinMiniCmdCV" class="badge bg-dark border border-secondary text-secondary font-monospace" style="font-size:0.56rem;">DETENER</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button id="btnCvReset3D" type="button" class="btn btn-outline-warning btn-sm py-0 px-1" style="font-size:0.58rem;">Centrar</button>
+                    <button id="btnCvOpenFull3D" type="button" class="btn btn-outline-info btn-sm py-0 px-1" style="font-size:0.58rem;">Ampliar</button>
+                  </div>
+                </div>
+                <div id="twinDockCV" class="twin-dock-stage twin-dock-side" aria-label="Excavadora 3D en vivo sincronizada con gestos">
+                  <div class="twin-dock-placeholder">Cargando modelo 3D...</div>
+                </div>
+              </div>
+
               <div class="cv-card">
                 <div class="small fw-bold text-info text-uppercase mb-1" style="font-size:0.68rem;">
                   <i class="bi bi-diagram-3 me-1"></i>Trazabilidad en Tiempo Real
@@ -1200,8 +1237,26 @@
               </div>
             </div>
 
-            <!-- COLUMNA DERECHA: SINCRONIZACIÓN DIRECTA CON CONTROL/MONITOREO, UMBRALES Y TABLA -->
+            <!-- COLUMNA DERECHA: VISOR 3D EN VIVO + SINCRONIZACIÓN DIRECTA CON CONTROL/MONITOREO, UMBRALES Y TABLA -->
             <div class="col-12 col-lg-6 d-flex flex-column gap-2">
+              <div class="cv-card">
+                <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                  <div class="d-flex align-items-center gap-1 min-w-0">
+                    <span class="small fw-bold text-info text-uppercase text-truncate" style="font-size:0.66rem;">
+                      <i class="bi bi-box me-1"></i>Excavadora 3D en vivo (Giroscopio)
+                    </span>
+                    <span id="twinMiniCmdIMU" class="badge bg-dark border border-secondary text-secondary font-monospace" style="font-size:0.56rem;">DETENER</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button id="btnImuReset3D" type="button" class="btn btn-outline-warning btn-sm py-0 px-1" style="font-size:0.58rem;">Centrar</button>
+                    <button id="btnImuOpenFull3D" type="button" class="btn btn-outline-info btn-sm py-0 px-1" style="font-size:0.58rem;">Ampliar</button>
+                  </div>
+                </div>
+                <div id="twinDockIMU" class="twin-dock-stage twin-dock-side" aria-label="Excavadora 3D en vivo sincronizada con giroscopio">
+                  <div class="twin-dock-placeholder">Cargando modelo 3D...</div>
+                </div>
+              </div>
+
               <div class="cv-card">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                   <span class="small fw-bold text-info text-uppercase" style="font-size:0.68rem;">

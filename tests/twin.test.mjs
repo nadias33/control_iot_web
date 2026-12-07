@@ -166,3 +166,55 @@ test('Gemelo 3D refleja movimientos WSS sin importar el origen (IMU, Manos CV, V
     assert.equal(eng.getSnapshot().activeOrigin, s.origen);
   }
 });
+
+test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP y evita doble toggle con eco WSS', () => {
+  const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
+  eng.setWsConnected(true);
+
+  // 1. Joystick izquierdo empuja AVANZAR (duración sostenida 12000 ms)
+  const mir = eng.applyLiveMirrorCommand({
+    comando: 'AVANZAR',
+    codigo: 1,
+    origen: 'JOY_IZQ_AVANZAR',
+    durationMs: 12000,
+    isLive: true
+  }, 1000);
+  assert.equal(mir.applied, true);
+  assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
+  assert.ok(eng.getSnapshot().motionRemainingMs >= 11000);
+
+  // 2. Eco WSS 40 ms después sin duracion_ms no recorta el movimiento sostenido
+  eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'AVANZAR',
+    codigo: 1,
+    origen: 'JOY_IZQ_AVANZAR',
+    timestamp: '2026-12-07T12:00:01.000Z'
+  }, 1040);
+  assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
+  assert.ok(eng.getSnapshot().motionRemainingMs >= 11000);
+
+  // 3. Soltar joystick -> DETENER frena de inmediato
+  eng.applyLiveMirrorCommand({ comando: 'DETENER', codigo: 9, origen: 'JOY_NEUTRO', isLive: true }, 1500);
+  assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
+  assert.equal(eng.getSnapshot().motionRemainingMs, 0);
+
+  // 4. Toggle discreto LUZ local + eco WSS 50 ms después NO hace doble toggle
+  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2000);
+  assert.equal(eng.getSnapshot().pose.lightOn, true);
+
+  const echoLuz = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'LUZ',
+    codigo: 7,
+    origen: 'CONTROL_LUZ',
+    timestamp: '2026-12-07T12:00:02.000Z'
+  }, 2050);
+  assert.equal(echoLuz.applied, true);
+  assert.equal(echoLuz.deduplicatedToggle, true);
+  assert.equal(eng.getSnapshot().pose.lightOn, true, 'El eco WSS no debe apagar la luz recién encendida');
+
+  // 5. Segundo toque intencional > 700 ms después sí apaga la luz
+  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2900);
+  assert.equal(eng.getSnapshot().pose.lightOn, false);
+});

@@ -13,9 +13,10 @@ import { CvCommandController } from '../cv/command-controller.js';
  * independiente entre Gesto, Solicitud, Aceptación HTTP REST y Evento WSS recibido.
  */
 export class CvView {
-  constructor({ statusPanel = null, onLog = null } = {}) {
+  constructor({ statusPanel = null, onLog = null, onMotionPreview = null } = {}) {
     this.statusPanel = statusPanel;
     this.onAppLog = onLog;
+    this.onMotionPreview = onMotionPreview;
 
     this.camera = new CameraManager();
     this.tracker = new HandTracker(CONFIG.CV);
@@ -455,6 +456,14 @@ export class CvView {
   }
 
   async #handleDispatch(packet) {
+    this.onMotionPreview?.({
+      comando: packet.nombreCatalogo || packet.commandKey,
+      codigo: packet.codigo,
+      origen: packet.origen || 'CV_MANOS',
+      durationMs: 12000,
+      isLive: packet.dispatchedMode === 'LIVE'
+    });
+
     const cmdTxt = `${packet.nombreCatalogo}${packet.id_comando !== null ? ` (#${packet.id_comando})` : ''}`;
     if (this.els.outRequestedCmd) {
       this.els.outRequestedCmd.textContent = cmdTxt;

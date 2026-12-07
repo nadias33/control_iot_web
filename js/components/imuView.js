@@ -17,13 +17,15 @@ export class ImuView {
     onLog = null,
     onExecuteCommand = null,
     onGoToMonitoreo = null,
-    onGoToControl = null
+    onGoToControl = null,
+    onMotionPreview = null
   } = {}) {
     this.statusPanel = statusPanel;
     this.onAppLog = onLog;
     this.onExecuteCommand = onExecuteCommand;
     this.onGoToMonitoreo = onGoToMonitoreo;
     this.onGoToControl = onGoToControl;
+    this.onMotionPreview = onMotionPreview;
 
     const imuCfg = CONFIG.IMU || {};
     this.calibTargetSamples = imuCfg.CALIB_SAMPLES ?? 10;
@@ -564,6 +566,14 @@ export class ImuView {
   }
 
   async #handleDispatch(packet) {
+    this.onMotionPreview?.({
+      comando: packet.nombre,
+      codigo: packet.codigo,
+      origen: packet.origen || 'IMU_GIROSCOPIO',
+      durationMs: 12000,
+      isLive: packet.mode === 'LIVE'
+    });
+
     if (packet.mode === 'SIMULATION') {
       if (this.els.outLastSync) {
         this.els.outLastSync.textContent = `Simulación local: ${packet.nombre} (cambia a Envío Real AWS para registrar en Monitoreo).`;
