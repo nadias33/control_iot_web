@@ -1,9 +1,13 @@
-import { buildVoiceCatalogMap, parseVoiceCommand } from '../voice/voice-parser.js';
+import { WAKE_WORD_NAME, buildVoiceCatalogMap, detectWakeWord, parseVoiceCommand } from '../voice/voice-parser.js';
+
+const AWAKE_WINDOW_MS = 10000;
 
 /**
- * Bocina Inteligente ("Modo Alexa") integrada directamente dentro de la vista Control.
- * Escucha órdenes en español ("gira derecha", "girar cabina", "avanza", "sube la pala", "detente"),
- * responde con voz sintetizada y ejecuta cada movimiento en Control + RDS + Monitoreo.
+ * Bocina Inteligente con palabra clave "Mickey" (estilo Alexa) integrada en Control.
+ * - Dices "Mickey" -> responde automáticamente ("¡Hola! Te escucho, ¿qué movimiento hago?")
+ *   y abre una ventana activa de 10 s para recibir la orden.
+ * - Dices "Mickey gira derecha" o "Mickey girar cabina" -> ejecuta directo en Control + RDS + Monitoreo.
+ * - Ignora plática de fondo cuando "Solo con Mickey" está activo para evitar disparos accidentales.
  */
 export class VoiceControl {
   constructor({ onExecuteCommand = null, onLog = null, onGoToMonitoreo = null } = {}) {
@@ -15,9 +19,13 @@ export class VoiceControl {
     this.recognition = null;
     this.listening = false;
     this.wantContinuous = true;
+    this.requireWakeWord = true;
     this.speakBack = true;
     this.isSpeaking = false;
+    this.awakeUntilMs = 0;
+
     this.restartTimer = null;
+    this.awakeTimer = null;
     this.durationStopTimer = null;
     this.lastExecutedText = '';
     this.lastExecutedAtMs = 0;
@@ -40,6 +48,7 @@ export class VoiceControl {
       ring: id('voiceAlexaRing'),
       statusPill: id('voiceStatusPill'),
       heardText: id('voiceHeardText'),
+      chkWakeWord: id('chkVoiceWakeWord'),
       chkContinuous: id('chkVoiceContinuous'),
       chkSpeakBack: id('chkVoiceSpeakBack'),
       textInput: id('voiceTextInput'),
@@ -50,6 +59,13 @@ export class VoiceControl {
 
   #bindEvents() {
     this.els.btnToggle?.addEventListener('click', () => this.toggleListening());
+
+    this.els.chkWakeWord?.addEventListener('change', (e) => {
+      this.requireWakeWord = Boolean(e.target.checked);
+      if (this.listening) {
+        this.#renderStandbyPrompt();
+      }
+    });
 
     this.els.chkContinuous?.addEventListener('change', (e) => {
       this.wantContinuous = Boolean(e.target.checked);
@@ -102,6 +118,10 @@ export class VoiceControl {
       clearTimeout(this.durationStopTimer);
       this.durationStopTimer = null;
     }
+    if (this.awakeTimer !== null) {
+      clearTimeout(this.awakeTimer);
+      this.awakeTimer = null;
+    }
   }
 
   onLeaveControl() {
@@ -119,13 +139,13 @@ export class VoiceControl {
     const hasSpeech = Boolean(this.#getSpeechRecognitionCtor());
     if (!hasSpeech && this.els.heardText) {
       this.els.heardText.textContent =
-        'Este navegador no incluye reconocimiento de voz nativo. Usa el campo de texto ("gira derecha", "girar cabina") o abre en Chrome/Edge.';
+        `Este navegador no incluye voz nativa. Escribe abajo ("${WAKE_WORD_NAME} gira derecha") o abre en Chrome/Edge.`;
     }
   }
 
   toggleListening() {
     if (this.listening) {
-      this.stopListening('Micrófono apagado');
+      this.stopListening('Bocina apagada');
     } else {
       this.startListening();
     }
@@ -151,17 +171,18 @@ export class VoiceControl {
 
     this.listening = true;
     this.wantContinuous = this.els.chkContinuous ? Boolean(this.els.chkContinuous.checked) : true;
-    this.#renderListeningVisual(true);
-    this.#setStatus('Escuchando...', 'bg-info text-dark');
-    if (this.els.heardText) {
-      this.els.heardText.textContent = 'Di una orden: "gira derecha", "girar cabina", "avanza", "sube la pala", "detente"...';
-    }
-    this.onAppLog?.('[VOZ ALEXA] Bocina inteligente activada (escuchando en español).');
+    this.requireWakeWord = this.els.chkWakeWord ? Boolean(this.els.chkWakeWord.checked) : true;
+    this.awakeUntilMs = 0;
+
+    this.#renderListeningVisual(true, false);
+    this.#renderStandbyPrompt();
+    this.onAppLog?.(`[VOZ ${WAKE_WORD_NAME.toUpperCase()}] Bocina activada. Di "${WAKE_WORD_NAME}" para responder en automático.`);
     this.#spawnRecognition();
   }
 
   stopListening(reason = 'Detenido') {
     this.listening = false;
+    this.awakeUntilMs = 0;
     this.cancelPendingTimers();
     if (this.restartTimer !== null) {
       clearTimeout(this.restartTimer);
@@ -174,11 +195,40 @@ export class VoiceControl {
       } catch (_) {}
       this.recognition = null;
     }
-    this.#renderListeningVisual(false);
+    this.#renderListeningVisual(false, false);
     this.#setStatus('En espera', 'bg-secondary');
     if (reason && this.els.heardText && reason !== 'Cierre') {
-      this.els.heardText.textContent = `Bocina en pausa (${reason}). Toca el micrófono para hablar.`;
+      this.els.heardText.textContent = `Bocina en pausa (${reason}). Toca Activar ${WAKE_WORD_NAME} para hablar.`;
     }
+  }
+
+  #renderStandbyPrompt() {
+    if (!this.listening) return;
+    if (this.requireWakeWord) {
+      this.#setStatus(`Di "${WAKE_WORD_NAME}"`, 'bg-info text-dark');
+      if (this.els.heardText) {
+        this.els.heardText.textContent = `Di "${WAKE_WORD_NAME}" o "${WAKE_WORD_NAME} gira derecha", "${WAKE_WORD_NAME} girar cabina"...`;
+      }
+    } else {
+      this.#setStatus('Escuchando...', 'bg-info text-dark');
+      if (this.els.heardText) {
+        this.els.heardText.textContent = 'Escucha directa: di "gira derecha", "girar cabina", "avanza", "detente"...';
+      }
+    }
+  }
+
+  #setAwakeWindow(ms = AWAKE_WINDOW_MS) {
+    this.awakeUntilMs = Date.now() + ms;
+    this.#renderListeningVisual(this.listening, true);
+    if (this.awakeTimer !== null) clearTimeout(this.awakeTimer);
+    this.awakeTimer = setTimeout(() => {
+      this.awakeTimer = null;
+      this.awakeUntilMs = 0;
+      if (this.listening) {
+        this.#renderListeningVisual(true, false);
+        this.#renderStandbyPrompt();
+      }
+    }, ms);
   }
 
   #spawnRecognition() {
@@ -202,8 +252,13 @@ export class VoiceControl {
           else interim += ` ${chunk}`;
         }
 
-        if (interim.trim() && this.els.heardText) {
-          this.els.heardText.textContent = `Escuchando: "${interim.trim()}"...`;
+        if (interim.trim()) {
+          const wakeInterim = detectWakeWord(interim.trim());
+          if (wakeInterim.hasWakeWord || !this.requireWakeWord || Date.now() <= this.awakeUntilMs) {
+            if (this.els.heardText) {
+              this.els.heardText.textContent = `Escuchando: "${interim.trim()}"...`;
+            }
+          }
         }
         if (finalText.trim()) {
           this.handleTranscript(finalText.trim(), { fromSpeech: true });
@@ -221,7 +276,6 @@ export class VoiceControl {
           this.stopListening('No se detectó micrófono');
           return;
         }
-        // no-speech o aborted se reinician suavemente si sigue en escucha continua
       };
 
       rec.onend = () => {
@@ -233,7 +287,7 @@ export class VoiceControl {
             if (this.listening && !this.isSpeaking) {
               this.#spawnRecognition();
             }
-          }, 260);
+          }, 240);
         } else {
           this.stopListening('Orden procesada');
         }
@@ -251,29 +305,59 @@ export class VoiceControl {
     const text = String(transcript || '').trim();
     if (!text) return;
 
-    // Evita eco duplicado idéntico en menos de 900 ms
     const now = Date.now();
-    if (fromSpeech && text.toLowerCase() === this.lastExecutedText && now - this.lastExecutedAtMs < 900) {
+    const wake = detectWakeWord(text);
+
+    // 1. Si dijo SOLO "Mickey" -> responde en automático y queda listo 10 s para la orden
+    if (wake.hasWakeWord && wake.isWakeOnly) {
+      this.#setAwakeWindow(AWAKE_WINDOW_MS);
+      this.#setStatus(`${WAKE_WORD_NAME} te escucha`, 'bg-success');
+      if (this.els.heardText) {
+        this.els.heardText.textContent = `¡Hola! Soy ${WAKE_WORD_NAME}, te escucho: di "gira derecha", "girar cabina", "avanza", "detente"...`;
+      }
+      this.onAppLog?.(`[VOZ ${WAKE_WORD_NAME.toUpperCase()}] Activado por palabra clave -> esperando movimiento (10 s).`);
+      this.#speak('Hola, te escucho. ¿Qué movimiento hago?');
       return;
     }
 
-    const parsed = parseVoiceCommand(text, this.catalogMap);
+    // 2. Si "Solo con Mickey" está activo, ignora plática de fondo que no mencione "Mickey"
+    const isAwake = now <= this.awakeUntilMs;
+    if (fromSpeech && this.requireWakeWord && !wake.hasWakeWord && !isAwake) {
+      return;
+    }
+
+    const commandPhrase = wake.hasWakeWord ? wake.remainder : text;
+
+    // Evita eco duplicado idéntico en menos de 900 ms
+    if (fromSpeech && commandPhrase.toLowerCase() === this.lastExecutedText && now - this.lastExecutedAtMs < 900) {
+      return;
+    }
+
+    const parsed = parseVoiceCommand(commandPhrase, this.catalogMap);
     if (!parsed.valid) {
       if (this.els.heardText) {
         this.els.heardText.textContent = `"${text}" -> ${parsed.reason}`;
       }
       this.#setStatus('No reconocido', 'bg-warning text-dark');
-      this.onAppLog?.(`[VOZ] "${text}" rechazada: ${parsed.reason}`);
-      this.#speak('No entendí esa orden, repite un movimiento');
+      this.onAppLog?.(`[VOZ ${WAKE_WORD_NAME.toUpperCase()}] "${text}" rechazada: ${parsed.reason}`);
+      this.#speak('No entendí ese movimiento, inténtalo de nuevo');
       return;
     }
 
-    this.lastExecutedText = text.toLowerCase();
+    this.lastExecutedText = commandPhrase.toLowerCase();
     this.lastExecutedAtMs = now;
-    this.cancelPendingTimers();
+    if (this.durationStopTimer !== null) {
+      clearTimeout(this.durationStopTimer);
+      this.durationStopTimer = null;
+    }
+
+    // Mantiene la ventana despierta 8 s más tras ejecutar una orden válida
+    if (this.listening) {
+      this.#setAwakeWindow(8000);
+    }
 
     if (this.els.heardText) {
-      this.els.heardText.textContent = `"${text}" -> ${parsed.nombre} (registrando en Control y Monitoreo)`;
+      this.els.heardText.textContent = `"${text}" -> ${parsed.nombre} (registrado en Control y Monitoreo)`;
     }
     this.#setStatus(parsed.nombre, parsed.commandKey === 'DETENER' ? 'bg-danger' : 'bg-success');
 
@@ -289,7 +373,6 @@ export class VoiceControl {
 
     this.#speak(parsed.speechReply);
 
-    // Si el operador pidió duración explícita (ej. "avanza 2 segundos"), detiene automáticamente al terminar
     if (parsed.duracion_ms > 0 && parsed.commandKey !== 'DETENER') {
       const stopEntry = this.catalogMap.DETENER;
       this.durationStopTimer = setTimeout(async () => {
@@ -310,7 +393,6 @@ export class VoiceControl {
   #speak(phrase) {
     if (!this.speakBack || typeof window === 'undefined' || !window.speechSynthesis) return;
     try {
-      // Pausa breve de escucha para no captar la propia respuesta de la bocina
       this.isSpeaking = true;
       if (this.recognition) {
         try {
@@ -320,33 +402,31 @@ export class VoiceControl {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(phrase);
       utter.lang = 'es-MX';
-      utter.rate = 1.05;
-      utter.onend = () => {
+      utter.rate = 1.06;
+      const resume = () => {
         this.isSpeaking = false;
         if (this.listening && this.wantContinuous) {
           setTimeout(() => this.#spawnRecognition(), 220);
         }
       };
-      utter.onerror = () => {
-        this.isSpeaking = false;
-        if (this.listening && this.wantContinuous) {
-          setTimeout(() => this.#spawnRecognition(), 220);
-        }
-      };
+      utter.onend = resume;
+      utter.onerror = resume;
       window.speechSynthesis.speak(utter);
     } catch (_) {
       this.isSpeaking = false;
     }
   }
 
-  #renderListeningVisual(active) {
+  #renderListeningVisual(active, awake) {
     this.els.bar?.classList.toggle('voice-alexa-listening', active);
+    this.els.bar?.classList.toggle('voice-alexa-awake', active && awake);
     this.els.ring?.classList.toggle('active', active);
+    this.els.ring?.classList.toggle('awake', active && awake);
     if (this.els.btnToggle) {
       this.els.btnToggle.classList.toggle('btn-danger', active);
       this.els.btnToggle.classList.toggle('btn-info', !active);
       this.els.btnToggle.classList.toggle('text-dark', !active);
-      this.els.btnToggle.textContent = active ? 'Apagar Bocina' : 'Activar Bocina';
+      this.els.btnToggle.textContent = active ? `Apagar ${WAKE_WORD_NAME}` : `Activar ${WAKE_WORD_NAME}`;
     }
   }
 

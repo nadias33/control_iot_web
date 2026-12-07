@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  WAKE_WORD_NAME,
+  detectWakeWord,
   normalizeVoiceText,
   extractDurationMs,
   buildVoiceCatalogMap,
@@ -24,9 +26,26 @@ const MOCK_CATALOG = [
   { id_comando: 24, nombre: 'DEMO_AUTO', codigo: 13, activo: true }
 ];
 
+test('detectWakeWord reconoce Mickey (solo o con comando) e ignora plática normal', () => {
+  assert.equal(WAKE_WORD_NAME, 'Mickey');
+  assert.deepEqual(detectWakeWord('Mickey'), { hasWakeWord: true, isWakeOnly: true, remainder: '' });
+  assert.deepEqual(detectWakeWord('Oye Miki'), { hasWakeWord: true, isWakeOnly: true, remainder: '' });
+  assert.deepEqual(detectWakeWord('Mickey gira derecha'), {
+    hasWakeWord: true,
+    isWakeOnly: false,
+    remainder: 'gira derecha'
+  });
+  assert.deepEqual(detectWakeWord('Mikey girar cabina izquierda'), {
+    hasWakeWord: true,
+    isWakeOnly: false,
+    remainder: 'girar cabina izquierda'
+  });
+  assert.equal(detectWakeWord('mira como avanza la presentacion').hasWakeWord, false);
+});
+
 test('normalizeVoiceText quita acentos y palabra de activación estilo Alexa', () => {
-  assert.equal(normalizeVoiceText('¡Alexa, gira derecha por favor!'), 'gira derecha');
-  assert.equal(normalizeVoiceText('Oye excavadora girar cabina'), 'girar cabina');
+  assert.equal(normalizeVoiceText('¡Mickey, gira derecha por favor!'), 'gira derecha');
+  assert.equal(normalizeVoiceText('Oye Miki girar cabina'), 'girar cabina');
 });
 
 test('parseVoiceCommand reconoce los 13 movimientos naturales de excavadora', () => {

@@ -61,21 +61,63 @@ const INTENT_DETECTORS = {
   detener: /\b(deten|detente|detener|alto|para|parar|frena|frenar|stop|quieto|quieta|basta)\b/
 };
 
+export const WAKE_WORD_NAME = 'Mickey';
+
+// Variantes fonéticas comunes de "Mickey" en reconocimiento de voz español (es-MX / es-ES)
+const WAKE_WORD_REGEX = /^(?:(?:oye|hey|ok|okay|hola)\s+)?(?:mickey|miki|mikey|micky|miqui|micki|mickie)(?:\s+mouse)?(?:\s+(.*))?$/;
+
 const SPEECH_REPLIES = {
-  AVANZAR: 'Avanzando excavadora',
-  RETROCEDER: 'Retrocediendo excavadora',
-  GIRAR_IZQUIERDA: 'Girando a la izquierda',
-  GIRAR_DERECHA: 'Girando a la derecha',
-  SUBIR_GARRA: 'Subiendo la garra',
-  BAJAR_GARRA: 'Bajando la garra',
-  CABINA_IZQUIERDA: 'Girando cabina a la izquierda',
-  CABINA_DERECHA: 'Girando cabina a la derecha',
-  LUZ: 'Alternando luces',
-  SONIDO: 'Activando sonido',
-  VELOCIDAD: 'Cambiando velocidad',
-  DEMO_AUTO: 'Activando modo demo',
+  AVANZAR: 'Listo, avanzando excavadora',
+  RETROCEDER: 'Listo, retrocediendo excavadora',
+  GIRAR_IZQUIERDA: 'Listo, girando a la izquierda',
+  GIRAR_DERECHA: 'Listo, girando a la derecha',
+  SUBIR_GARRA: 'Listo, subiendo la garra',
+  BAJAR_GARRA: 'Listo, bajando la garra',
+  CABINA_IZQUIERDA: 'Listo, girando cabina a la izquierda',
+  CABINA_DERECHA: 'Listo, girando cabina a la derecha',
+  LUZ: 'Listo, alternando luces',
+  SONIDO: 'Listo, activando sonido',
+  VELOCIDAD: 'Listo, cambiando velocidad',
+  DEMO_AUTO: 'Listo, activando modo demo',
   DETENER: 'Excavadora detenida'
 };
+
+/**
+ * Detecta la palabra de activación "Mickey" (estilo Alexa).
+ * - "Mickey" solo -> { hasWakeWord: true, isWakeOnly: true, remainder: '' }
+ * - "Mickey gira derecha" -> { hasWakeWord: true, isWakeOnly: false, remainder: 'gira derecha' }
+ * - "hola que tal" -> { hasWakeWord: false, isWakeOnly: false, remainder: 'hola que tal' }
+ */
+export function detectWakeWord(rawText) {
+  const base = String(rawText || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!base) {
+    return { hasWakeWord: false, isWakeOnly: false, remainder: '' };
+  }
+
+  const match = base.match(WAKE_WORD_REGEX);
+  if (!match) {
+    return { hasWakeWord: false, isWakeOnly: false, remainder: base };
+  }
+
+  const remainder = String(match[1] || '')
+    .replace(/\bpor\s+favor\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    hasWakeWord: true,
+    isWakeOnly: remainder.length === 0,
+    remainder
+  };
+}
 
 export function normalizeVoiceText(rawText) {
   let cleaned = String(rawText || '')
@@ -87,7 +129,12 @@ export function normalizeVoiceText(rawText) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Quita palabras de activación estilo bocina inteligente ("alexa", "oye excavadora", "por favor")
+  // Quita palabra de activación "Mickey" y muletillas de cortesía
+  const wake = detectWakeWord(cleaned);
+  if (wake.hasWakeWord) {
+    cleaned = wake.remainder;
+  }
+
   cleaned = cleaned
     .replace(/^(oye|hey|ok|okay|hola)\s+/g, '')
     .replace(/^(alexa|excavadora|robot|maquina|control)\s+/g, '')
