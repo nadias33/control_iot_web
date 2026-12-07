@@ -1,8 +1,8 @@
 import { CONFIG } from '../config.js';
 import { wsManager } from '../websocket/wsManager.js';
-import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js';
-import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js';
-import { buildExcavatorModel } from '../twin/excavator-model.js';
+import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js?v=20261207c';
+import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js?v=20261207c';
+import { buildExcavatorModel } from '../twin/excavator-model.js?v=20261207c';
 
 const CAMERA_PRESETS = Object.freeze({
   iso: { pos: [2.15, 1.55, 2.25], target: [0, 0.38, 0.25] },

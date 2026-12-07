@@ -8,11 +8,11 @@ import { ButtonsController } from './components/buttons.js';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
-import { CvView } from './components/cvView.js';
-import { ImuView } from './components/imuView.js';
-import { VoiceControl } from './components/voiceControl.js';
-import { TwinView } from './components/twinView.js';
-import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js';
+import { CvView } from './components/cvView.js?v=20261207c';
+import { ImuView } from './components/imuView.js?v=20261207c';
+import { VoiceControl } from './components/voiceControl.js?v=20261207c';
+import { TwinView } from './components/twinView.js?v=20261207c';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261207c';
 
 class App {
   constructor() {
