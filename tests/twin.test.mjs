@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { KINEMATIC_LIMITS, DIMENSION_DEVIATION_TABLE, HIERARCHY_NODE_NAMES } from '../js/twin/excavator-spec.js';
+import {
+  ExcavatorKinematicsEngine,
+  computePistonGeometry,
+  wrapAngleRad,
+  resolveCanonicalCommand
+} from '../js/twin/kinematics-engine.js';
+import { INPUT_MODALITIES, InputModalityArbiter } from '../js/twin/input-arbiter.js';
+
+test('computePistonGeometry calcula longitud, punto medio y vector unitario exactos', () => {
+  const g = computePistonGeometry({ x: 0, y: 0, z: 0 }, { x: 0, y: 3, z: 4 });
+  assert.equal(g.length, 5);
+  assert.deepEqual(g.midpoint, { x: 0, y: 1.5, z: 2 });
+  assert.ok(Math.abs(g.direction.y - 0.6) < 1e-6);
+  assert.ok(Math.abs(g.direction.z - 0.8) < 1e-6);
+  assert.ok(DIMENSION_DEVIATION_TABLE.length >= 8);
+  assert.equal(HIERARCHY_NODE_NAMES.cab, 'cabina_blanca');
+});
+
+test('ExcavatorKinematicsEngine aplica desplazamiento diferencial, orugas independientes y límites sin colisión', () => {
+  const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
+  assert.equal(eng.getSnapshot().mode, 'DEMO');
+  assert.equal(eng.getSnapshot().realArmed, false);
+
+  // Avance con delta acotado (un salto enorme de 2 s se acota a maxDeltaSec = 0.05 s)
+  eng.applyDemoCommand('AVANZAR', 2000);
+  eng.step(2.0);
+  const afterFwd = eng.getSnapshot();
+  assert.ok(afterFwd.pose.z > 0 && afterFwd.pose.z < 0.1, 'Delta debe estar acotado sin saltos bruscos');
+  assert.equal(afterFwd.pose.trackLeftOffset, afterFwd.pose.trackRightOffset);
+
+  // Giro diferencial a la izquierda: oruga izq y der se mueven en sentidos opuestos
+  eng.applyDemoCommand('GIRAR_IZQUIERDA', 2000);
+  eng.step(0.05);
+  const afterTurn = eng.getSnapshot();
+  assert.ok(afterTurn.pose.headingRad > 0);
+  assert.notEqual(afterTurn.pose.trackLeftOffset, afterTurn.pose.trackRightOffset);
+
+  // Límites articulares de brazo/cucharón (muchos pasos nunca rompen los límites ni generan deriva)
+  eng.applyDemoCommand('BAJAR_GARRA', 9000);
+  for (let i = 0; i < 80; i += 1) eng.step(0.05);
+  const low = eng.getSnapshot().pose;
+  assert.ok(low.boomPitchRad >= KINEMATIC_LIMITS.boomPitchMinRad);
+  assert.ok(low.stickPitchRad <= KINEMATIC_LIMITS.stickPitchMaxRad);
+  assert.ok(low.bucketPitchRad <= KINEMATIC_LIMITS.bucketPitchMaxRad);
+
+  eng.applyDemoCommand('SUBIR_GARRA', 9000);
+  for (let i = 0; i < 80; i += 1) eng.step(0.05);
+  const high = eng.getSnapshot().pose;
+  assert.ok(high.boomPitchRad <= KINEMATIC_LIMITS.boomPitchMaxRad);
+  assert.ok(high.stickPitchRad >= KINEMATIC_LIMITS.stickPitchMinRad);
+  assert.ok(high.bucketPitchRad >= KINEMATIC_LIMITS.bucketPitchMinRad);
+
+  // Toggles discretos: LUZ y VELOCIDAD
+  eng.applyDemoCommand('LUZ');
+  assert.equal(eng.getSnapshot().pose.lightOn, true);
+  eng.applyDemoCommand('VELOCIDAD');
+  assert.equal(eng.getSnapshot().pose.highSpeed, true);
+  assert.ok(Math.abs(wrapAngleRad(Math.PI * 3) + Math.PI) < 1e-6 || Math.abs(wrapAngleRad(Math.PI * 3) - Math.PI) < 1e-6);
+});
+
+test('WSS filtra vehículo, ignora duplicados/obsoletos y desconexión desarma sin replay', () => {
+  const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
+  // No puede entrar a REAL sin WSS
+  assert.equal(eng.setMode('REAL').ok, false);
+
+  eng.setWsConnected(true);
+  assert.equal(eng.setMode('REAL').ok, true);
+  assert.equal(eng.getSnapshot().realArmed, false); // Desarmado por defecto
+  assert.equal(eng.setRealArmed(true).ok, true);
+
+  // Evento de otro vehículo ignorado
+  const wrongVeh = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 2,
+    comando: 'AVANZAR',
+    codigo: 1,
+    timestamp: '2026-12-07T11:30:00.000Z'
+  }, 1000);
+  assert.equal(wrongVeh.applied, false);
+
+  // Evento válido de vehículo #1 aceptado
+  const okEv = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'CABINA_DERECHA',
+    codigo: 11,
+    origen: 'VOZ_CABINA_DERECHA',
+    timestamp: '2026-12-07T11:30:05.000Z'
+  }, 1050);
+  assert.equal(okEv.applied, true);
+  assert.equal(eng.getSnapshot().activeCommand, 'CABINA_DERECHA');
+
+  // Duplicado en < 120 ms ignorado
+  const dupEv = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'CABINA_DERECHA',
+    codigo: 11,
+    origen: 'VOZ_CABINA_DERECHA',
+    timestamp: '2026-12-07T11:30:05.000Z'
+  }, 1090);
+  assert.equal(dupEv.applied, false);
+
+  // Evento obsoleto con timestamp anterior ignorado
+  const staleEv = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'AVANZAR',
+    codigo: 1,
+    timestamp: '2026-12-07T11:29:59.000Z'
+  }, 1500);
+  assert.equal(staleEv.applied, false);
+
+  // Pérdida de WSS desarma y detiene; reconexión no re-arma ni hace replay
+  eng.setWsConnected(false);
+  assert.equal(eng.getSnapshot().realArmed, false);
+  assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
+
+  eng.setWsConnected(true);
+  assert.equal(eng.getSnapshot().realArmed, false);
+  assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
+  assert.equal(resolveCanonicalCommand({ codigo: 10 }), 'CABINA_IZQUIERDA');
+});
+
+test('InputModalityArbiter mantiene una sola entrada activa y dispara STOP al cambiar', () => {
+  const switches = [];
+  const arbiter = new InputModalityArbiter({
+    onSwitchStop: (ev) => switches.push(ev)
+  });
+
+  assert.equal(arbiter.getActive(), INPUT_MODALITIES.CONTROL_JOYSTICK);
+  assert.equal(arbiter.activate(INPUT_MODALITIES.CONTROL_JOYSTICK).changed, false);
+  assert.equal(switches.length, 0);
+
+  const r1 = arbiter.activate(INPUT_MODALITIES.SENSORES_IMU);
+  assert.equal(r1.changed, true);
+  assert.equal(arbiter.getActive(), INPUT_MODALITIES.SENSORES_IMU);
+  assert.equal(switches.length, 1);
+
+  const r2 = arbiter.activate(INPUT_MODALITIES.TWIN_3D);
+  assert.equal(r2.changed, true);
+  assert.equal(switches.length, 2);
+});

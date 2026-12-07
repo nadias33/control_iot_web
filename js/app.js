@@ -11,6 +11,8 @@ import { AdminView } from './components/adminView.js';
 import { CvView } from './components/cvView.js';
 import { ImuView } from './components/imuView.js';
 import { VoiceControl } from './components/voiceControl.js';
+import { TwinView } from './components/twinView.js';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js';
 
 class App {
   constructor() {
@@ -20,13 +22,15 @@ class App {
     this.btnLimpiar = document.getElementById('btnLimpiarLogs');
     this.hudDigitalCenter = document.getElementById('hudDigitalCenter');
 
-    // Botones de Navegación y Vistas (5 pestañas)
+    // Botones de Navegación y Vistas (6 pestañas)
     this.tabControl = document.getElementById('tabNavControl');
+    this.tabTwin = document.getElementById('tabNavTwin');
     this.tabCV = document.getElementById('tabNavCV');
     this.tabIMU = document.getElementById('tabNavIMU');
     this.tabMonitoreo = document.getElementById('tabNavMonitoreo');
     this.tabAdmin = document.getElementById('tabNavAdministracion');
     this.viewControl = document.getElementById('viewControl');
+    this.viewTwin = document.getElementById('viewTwin3D');
     this.viewCV = document.getElementById('viewGestosCV');
     this.viewIMU = document.getElementById('viewSensoresIMU');
     this.viewMonitoreo = document.getElementById('viewMonitoreo');
@@ -54,6 +58,14 @@ class App {
     this.cvView = null;
     this.imuView = null;
     this.voiceControl = null;
+    this.twinView = null;
+    this.inputArbiter = new InputModalityArbiter({
+      onSwitchStop: ({ prev, next }) => {
+        this.log(`[ÁRBITRO] Cambio de entrada ${prev} -> ${next} (parada segura).`);
+        if (prev === INPUT_MODALITIES.VOZ_MICKEY) this.voiceControl?.cancelPendingTimers();
+        if (prev === INPUT_MODALITIES.TWIN_3D) this.twinView?.engine?.stopMotion('CAMBIO_ENTRADA');
+      }
+    });
     this.isSending = false;
   }
 
@@ -163,11 +175,24 @@ class App {
 
     // 12. Bocina Inteligente por Voz (Modo Alexa integrado en Control + Monitoreo)
     this.voiceControl = new VoiceControl({
-      onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
+      onExecuteCommand: (cmd) => {
+        this.inputArbiter.activate(INPUT_MODALITIES.VOZ_MICKEY);
+        return this.ejecutarComandoDesdeModulo(cmd);
+      },
       onLog: (msg) => this.log(msg),
       onGoToMonitoreo: () => this.tabMonitoreo?.click()
     });
     this.voiceControl.init();
+
+    // 13. Gemelo Digital 3D (Excavadora 1/64 "870" PBR integrada en CONTROL)
+    this.twinView = new TwinView({
+      statusPanel: this.statusPanel,
+      onLog: (msg) => this.log(msg),
+      onExecuteCommand: (cmd) => this.ejecutarComandoDesdeModulo(cmd),
+      onGoToMonitoreo: () => this.tabMonitoreo?.click(),
+      onActivateModality: () => this.inputArbiter.activate(INPUT_MODALITIES.TWIN_3D)
+    });
+    this.twinView.init();
 
     // Botón para limpiar logs
     if (this.btnLimpiar) {
@@ -193,14 +218,15 @@ class App {
   #setupNavigation() {
     const mainEl = document.querySelector('main.app-main');
     const tabs = [
-      { btn: this.tabControl, view: this.viewControl },
-      { btn: this.tabCV, view: this.viewCV, onOpen: () => this.cvView?.onEnterTab() },
-      { btn: this.tabIMU, view: this.viewIMU, onOpen: () => this.imuView?.onEnterTab() },
+      { btn: this.tabControl, view: this.viewControl, modality: INPUT_MODALITIES.CONTROL_JOYSTICK },
+      { btn: this.tabTwin, view: this.viewTwin, modality: INPUT_MODALITIES.TWIN_3D, onOpen: () => this.twinView?.onEnterTab() },
+      { btn: this.tabCV, view: this.viewCV, modality: INPUT_MODALITIES.GESTOS_CV, onOpen: () => this.cvView?.onEnterTab() },
+      { btn: this.tabIMU, view: this.viewIMU, modality: INPUT_MODALITIES.SENSORES_IMU, onOpen: () => this.imuView?.onEnterTab() },
       { btn: this.tabMonitoreo, view: this.viewMonitoreo, onOpen: () => this.monitoringView.sincronizarTodo() },
       { btn: this.tabAdmin, view: this.viewAdmin, onOpen: () => this.adminView.openAdminView() }
     ];
 
-    tabs.forEach(({ btn, view, onOpen }) => {
+    tabs.forEach(({ btn, view, modality, onOpen }) => {
       if (!btn || !view) return;
       btn.addEventListener('click', async () => {
         if (this.viewCV && !this.viewCV.classList.contains('d-none') && view !== this.viewCV) {
@@ -209,8 +235,14 @@ class App {
         if (this.viewIMU && !this.viewIMU.classList.contains('d-none') && view !== this.viewIMU) {
           this.imuView?.onLeaveTab();
         }
+        if (this.viewTwin && !this.viewTwin.classList.contains('d-none') && view !== this.viewTwin) {
+          this.twinView?.onLeaveTab();
+        }
         if (this.viewControl && !this.viewControl.classList.contains('d-none') && view !== this.viewControl) {
           this.voiceControl?.onLeaveControl();
+        }
+        if (modality) {
+          this.inputArbiter.activate(modality);
         }
         tabs.forEach(t => {
           t.btn?.classList.remove('active');
@@ -220,7 +252,7 @@ class App {
         view.classList.remove('d-none');
         if (mainEl) {
           mainEl.classList.toggle('admin-wide', view === this.viewAdmin);
-          mainEl.classList.toggle('cv-wide', view === this.viewCV || view === this.viewIMU);
+          mainEl.classList.toggle('cv-wide', view === this.viewCV || view === this.viewIMU || view === this.viewTwin);
         }
 
         if (onOpen) await onOpen();
@@ -484,6 +516,7 @@ class App {
     this.monitoringView?.resetParaCambioVehiculo();
     this.cvView?.onVehicleChanged(targetId);
     this.imuView?.onVehicleChanged(targetId);
+    this.twinView?.onVehicleChanged(targetId);
     wsManager.connect(targetId, this.#getWsAuthOpts());
     this.demoControl?.resetYcargarDemos();
     this.#sincronizarComandosVehiculo();
@@ -631,6 +664,7 @@ class App {
       this.cvView?.setCatalog(activos);
       this.imuView?.setCatalog(activos);
       this.voiceControl?.setCatalog(activos);
+      this.twinView?.setCatalog(activos);
       this.log(`[CONTROL] ${activos.length} movimientos sincronizados desde RDS para vehículo #${targetVehicleId}.`);
     } catch (err) {
       this.log(`[CONTROL] Mapeo local de respaldo activo (${err.message}).`);

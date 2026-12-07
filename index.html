@@ -9,6 +9,14 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="./css/styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
 
@@ -26,14 +34,17 @@
       <button class="nav-btn active" id="tabNavControl" type="button">
         <i class="bi bi-sliders me-1"></i> Control
       </button>
+      <button class="nav-btn" id="tabNavTwin" type="button">
+        <i class="bi bi-box me-1"></i> 3D
+      </button>
       <button class="nav-btn" id="tabNavCV" type="button">
-        <i class="bi bi-camera-video me-1"></i> Gestos CV
+        <i class="bi bi-camera-video me-1"></i> CV
       </button>
       <button class="nav-btn" id="tabNavIMU" type="button">
         <i class="bi bi-phone-flip me-1"></i> IMU
       </button>
       <button class="nav-btn" id="tabNavMonitoreo" type="button">
-        <i class="bi bi-activity me-1"></i> Monitoreo
+        <i class="bi bi-activity me-1"></i> Monit.
       </button>
       <button class="nav-btn" id="tabNavAdministracion" type="button">
         <i class="bi bi-shield-lock me-1"></i> Admin
@@ -1303,6 +1314,137 @@
                       </tr>
                     </thead>
                     <tbody id="imuCatalogBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- VISTA 6: GEMELO DIGITAL 3D (EXCAVADORA 1/64 "870" · THREE.JS PBR) -->
+    <!-- ================================================================= -->
+    <div id="viewTwin3D" class="d-none">
+      <div class="cv-shell">
+        <div class="cv-scroll-body">
+
+          <div id="twinGuardAlert" class="alert alert-warning py-1 px-2 mb-2 small d-none" role="alert"></div>
+
+          <div class="row g-2 align-items-stretch">
+            <!-- COLUMNA IZQUIERDA: ESCENARIO 3D + CÁMARAS + ZOOM + PANTALLA COMPLETA -->
+            <div class="col-12 col-lg-7 d-flex flex-column gap-2">
+              <div id="twinStageWrap" class="cv-card twin-stage-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="badge bg-dark border border-info text-info" style="font-size:0.62rem;">
+                      <i class="bi bi-box me-1"></i>Gemelo 3D · Excavadora 1/64 "870"
+                    </span>
+                    <span id="twinBadgeMode" class="badge bg-info text-dark" style="font-size:0.62rem;">DEMO LOCAL</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-1 font-monospace" style="font-size:0.62rem;">
+                    <span id="twinBadgeFps" class="badge bg-dark border border-secondary text-light">-- FPS</span>
+                    <button id="btnTwinZoomIn" type="button" class="btn btn-outline-info btn-sm py-0 px-1" title="Acercar" aria-label="Acercar"><i class="bi bi-zoom-in"></i></button>
+                    <button id="btnTwinZoomOut" type="button" class="btn btn-outline-info btn-sm py-0 px-1" title="Alejar" aria-label="Alejar"><i class="bi bi-zoom-out"></i></button>
+                    <button id="btnTwinFullscreen" type="button" class="btn btn-outline-light btn-sm py-0 px-1" title="Pantalla completa" aria-label="Pantalla completa"><i class="bi bi-arrows-fullscreen"></i></button>
+                  </div>
+                </div>
+
+                <div class="twin-viewport">
+                  <div id="twinCanvasHost" class="twin-canvas-host" aria-label="Visor 3D interactivo de la excavadora"></div>
+                  <div id="twinLoadingOverlay" class="twin-loading-overlay">
+                    <div class="spinner-border spinner-border-sm text-info mb-2" role="status"></div>
+                    <div class="small text-light">Cargando escena 3D PBR (Three.js)...</div>
+                  </div>
+                  <div id="twinErrorBox" class="alert alert-danger m-2 small d-none" role="alert"></div>
+                </div>
+
+                <!-- 6 VISTAS DE CONTRASTE + REINICIO -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-2">
+                  <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Vistas de cámara 3D">
+                    <button type="button" data-twin-cam="iso" class="btn btn-outline-info py-0 px-2" style="font-size:0.64rem;">3/4 Iso</button>
+                    <button type="button" data-twin-cam="front" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.64rem;">Frontal</button>
+                    <button type="button" data-twin-cam="back" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.64rem;">Trasera</button>
+                    <button type="button" data-twin-cam="left" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.64rem;">Lat. Izq</button>
+                    <button type="button" data-twin-cam="right" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.64rem;">Lat. Der</button>
+                    <button type="button" data-twin-cam="top" class="btn btn-outline-secondary py-0 px-2" style="font-size:0.64rem;">Superior</button>
+                  </div>
+                  <button id="btnTwinResetPose" type="button" class="btn btn-outline-warning btn-sm py-0 px-2" style="font-size:0.64rem;">
+                    Centrar pose
+                  </button>
+                </div>
+
+                <div class="mt-2 pt-2 border-top border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-1" style="font-size:0.64rem;">
+                  <span id="twinPoseLabel" class="text-info fw-semibold">DEMO local (sin escritura física)</span>
+                  <span id="twinOutLastCmd" class="font-monospace text-warning">DETENER · INICIAL</span>
+                </div>
+                <div id="twinOutAngles" class="text-secondary font-monospace mt-1" style="font-size:0.6rem;">
+                  Cabina: 0° · Brazo: 14° · Secundario: -10° · Cucharón: 8°
+                </div>
+              </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: MODO DEMO / REAL, MANDO DIRECTO 3D Y TABLA DE MEDIDAS -->
+            <div class="col-12 col-lg-5 d-flex flex-column gap-2">
+              <div class="cv-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom border-secondary border-opacity-25">
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Modo del Gemelo Digital">
+                    <button id="btnTwinModeDemo" type="button" class="btn btn-outline-info active">DEMO Local</button>
+                    <button id="btnTwinModeReal" type="button" class="btn btn-outline-danger" disabled>REAL (WSS)</button>
+                  </div>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="chkTwinRealArmed" disabled>
+                    <label class="form-check-label small text-light fw-bold" for="chkTwinRealArmed">Armar REAL</label>
+                  </div>
+                </div>
+
+                <div class="row g-1 mb-2">
+                  <div class="col-4"><button type="button" data-twin-cmd="GIRAR_IZQUIERDA" class="btn btn-outline-info btn-sm w-100" style="font-size:0.65rem;">◀ Oruga Izq</button></div>
+                  <div class="col-4"><button type="button" data-twin-cmd="AVANZAR" class="btn btn-outline-info btn-sm w-100" style="font-size:0.65rem;">▲ Avanzar</button></div>
+                  <div class="col-4"><button type="button" data-twin-cmd="GIRAR_DERECHA" class="btn btn-outline-info btn-sm w-100" style="font-size:0.65rem;">Oruga Der ▶</button></div>
+
+                  <div class="col-4"><button type="button" data-twin-cmd="CABINA_IZQUIERDA" class="btn btn-outline-warning btn-sm w-100" style="font-size:0.65rem;">⟲ Cabina Izq</button></div>
+                  <div class="col-4"><button type="button" data-twin-cmd="RETROCEDER" class="btn btn-outline-info btn-sm w-100" style="font-size:0.65rem;">▼ Atrás</button></div>
+                  <div class="col-4"><button type="button" data-twin-cmd="CABINA_DERECHA" class="btn btn-outline-warning btn-sm w-100" style="font-size:0.65rem;">Cabina Der ⟳</button></div>
+
+                  <div class="col-6"><button type="button" data-twin-cmd="SUBIR_GARRA" class="btn btn-outline-success btn-sm w-100" style="font-size:0.65rem;">▲ Subir Brazo / Pala</button></div>
+                  <div class="col-6"><button type="button" data-twin-cmd="BAJAR_GARRA" class="btn btn-outline-success btn-sm w-100" style="font-size:0.65rem;">▼ Bajar / Cavar</button></div>
+
+                  <div class="col-3"><button type="button" data-twin-cmd="LUZ" class="btn btn-outline-light btn-sm w-100" style="font-size:0.62rem;">Luz</button></div>
+                  <div class="col-3"><button type="button" data-twin-cmd="SONIDO" class="btn btn-outline-light btn-sm w-100" style="font-size:0.62rem;">Sonido</button></div>
+                  <div class="col-3"><button type="button" data-twin-cmd="VELOCIDAD" class="btn btn-outline-light btn-sm w-100" style="font-size:0.62rem;">Vel.</button></div>
+                  <div class="col-3"><button type="button" data-twin-cmd="DEMO_AUTO" class="btn btn-outline-primary btn-sm w-100" style="font-size:0.62rem;">Demo</button></div>
+                </div>
+
+                <div class="d-flex gap-2">
+                  <button id="btnTwinEmergencyStop" type="button" class="btn btn-danger btn-sm fw-bold flex-grow-1" title="Atajo: Espacio o Escape">
+                    <i class="bi bi-exclamation-octagon-fill me-1"></i>DETENER (STOP)
+                  </button>
+                  <button id="btnTwinGoMonitoreo" type="button" class="btn btn-outline-info btn-sm">
+                    <i class="bi bi-activity me-1"></i>Monitoreo
+                  </button>
+                </div>
+              </div>
+
+              <!-- TABLA DE MEDIDAS ESCALA 1/64 Y DESVIACIONES DECLARADAS -->
+              <div class="cv-card">
+                <div class="small fw-bold text-info text-uppercase mb-1" style="font-size:0.66rem;">
+                  Tabla de Medidas (Escala 1/64 · Foto 3/4) y Desviaciones
+                </div>
+                <div class="table-responsive" style="max-height: 215px;">
+                  <table class="table table-dark table-sm align-middle mb-0" style="font-size:0.61rem;">
+                    <thead>
+                      <tr class="text-secondary">
+                        <th>Parte</th>
+                        <th>Est. (mm)</th>
+                        <th>3D (mm)</th>
+                        <th>Físico</th>
+                        <th>Referencia / Supuesto</th>
+                      </tr>
+                    </thead>
+                    <tbody id="twinDeviationBody"></tbody>
                   </table>
                 </div>
               </div>
