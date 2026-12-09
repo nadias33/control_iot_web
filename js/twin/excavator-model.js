@@ -294,14 +294,22 @@ export function buildExcavatorModel(THREE) {
   turretRing.castShadow = true;
   chassis.add(turretRing);
 
-  // Anillo visual de onda sonora (comando SONIDO #8)
+  // Anillos visuales de onda sonora continua (comando SONIDO / MÚSICA #8)
   const soundRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.47, 32),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    new THREE.RingGeometry(0.42, 0.47, 36),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   soundRing.rotation.x = -Math.PI / 2;
-  soundRing.position.y = 0.012;
+  soundRing.position.y = 0.014;
   chassis.add(soundRing);
+
+  const soundRingOuter = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.46, 36),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+  );
+  soundRingOuter.rotation.x = -Math.PI / 2;
+  soundRingOuter.position.y = 0.012;
+  chassis.add(soundRingOuter);
 
   // 2. PLATAFORMA SUPERIOR GIRATORIA (YAW)
   const platform = new THREE.Group();
@@ -665,14 +673,23 @@ export function buildExcavatorModel(THREE) {
     lightBeam.visible = lit;
     beaconMat.emissiveIntensity = lit ? 2.6 : (pose.soundPulseMs > 0 ? 1.8 : 0.08);
 
-    // Onda visual de bocina/sonido (SONIDO #8)
-    if (pose.soundPulseMs > 0) {
-      const pNorm = 1 - pose.soundPulseMs / 900;
-      const scale = 1 + pNorm * 1.4;
-      soundRing.scale.set(scale, scale, 1);
-      soundRing.material.opacity = Math.max(0, 0.75 * (1 - pNorm));
+    // Ondas visuales continuas de sonido/música (SONIDO #8)
+    if (pose.soundOn) {
+      const p1 = Number(pose.soundWavePhase) || 0;
+      const p2 = (p1 + 0.5) % 1;
+      const s1 = 1 + p1 * 1.15;
+      const s2 = 1 + p2 * 1.15;
+      soundRing.visible = true;
+      soundRingOuter.visible = true;
+      soundRing.scale.set(s1, s1, 1);
+      soundRing.material.opacity = Math.max(0, 0.72 * (1 - p1));
+      soundRingOuter.scale.set(s2, s2, 1);
+      soundRingOuter.material.opacity = Math.max(0, 0.55 * (1 - p2));
     } else {
+      soundRing.visible = false;
+      soundRingOuter.visible = false;
       soundRing.material.opacity = 0;
+      soundRingOuter.material.opacity = 0;
     }
   }
 

@@ -463,7 +463,7 @@ export class CvView {
         comando: frameRes.commandKey,
         codigo: frameRes.codigo,
         origen: 'CV_PRACTICA',
-        durationMs: 12000,
+        durationMs: 3000,
         isLive: false
       });
     }
@@ -474,7 +474,7 @@ export class CvView {
       comando: packet.nombreCatalogo || packet.commandKey,
       codigo: packet.codigo,
       origen: packet.origen || 'CV_MANOS',
-      durationMs: 12000,
+      durationMs: 3000,
       isLive: packet.dispatchedMode === 'LIVE'
     });
 

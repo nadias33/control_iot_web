@@ -170,8 +170,9 @@ export class ExcavatorKinematicsEngine {
     this.lastEventReceivedAtMs = 0;
     this.lastDiscreteToggle = { cmd: '', atMs: 0 };
 
-    // La excavadora física 1/64 "970 TOP" enciende con su LED frontal prendido por defecto
+    // La excavadora física 1/64 "970 TOP" enciende con su LED frontal y sonido encendidos por defecto
     this.initialLightOn = options.initialLightOn !== undefined ? Boolean(options.initialLightOn) : true;
+    this.initialSoundOn = options.initialSoundOn !== undefined ? Boolean(options.initialSoundOn) : true;
 
     // Secuencia DEMO automática (DEMO_AUTO #13)
     this.demoSequenceActive = false;
@@ -202,8 +203,10 @@ export class ExcavatorKinematicsEngine {
       trackLeftOffset: 0,
       trackRightOffset: 0,
       lightOn: this.initialLightOn,
+      soundOn: this.initialSoundOn,
       highSpeed: false,
-      soundPulseMs: 0
+      soundPulseMs: 0,
+      soundWavePhase: 0
     };
     this.activeCommand = 'DETENER';
     this.activeOrigin = 'INICIAL';
@@ -223,6 +226,17 @@ export class ExcavatorKinematicsEngine {
     this.poseStatusLabel = `Luz 3D ajustada manualmente (${this.pose.lightOn ? 'ENCENDIDA' : 'APAGADA'})`;
     this._emit();
     return this.pose.lightOn;
+  }
+
+  /**
+   * Invierte únicamente el estado visual del sonido/música en el modelo 3D (sin enviar orden al carro físico).
+   */
+  toggleSoundLocalOnly() {
+    this.pose.soundOn = !this.pose.soundOn;
+    this.pose.soundPulseMs = this.pose.soundOn ? 900 : 0;
+    this.poseStatusLabel = `Sonido 3D ajustado manualmente (${this.pose.soundOn ? 'ENCENDIDO' : 'APAGADO'})`;
+    this._emit();
+    return this.pose.soundOn;
   }
 
   _startDemoAutoSequence(originStr, label, nowMs = Date.now()) {
@@ -312,7 +326,7 @@ export class ExcavatorKinematicsEngine {
    * desde Joysticks, Voz Mickey, Gestos CV o Giroscopio IMU para moverse a la par
    * de la excavadora física sin esperar ida/vuelta de red y sin doble toggle.
    */
-  applyLiveMirrorCommand({ comando, codigo, origen = 'CONTROL', durationMs = 12000, isLive = false } = {}, nowMs = Date.now()) {
+  applyLiveMirrorCommand({ comando, codigo, origen = 'CONTROL', durationMs = this.limits.defaultCommandDurationMs, isLive = false } = {}, nowMs = Date.now()) {
     const canonical = resolveCanonicalCommand({ comando, codigo });
     if (!canonical) {
       return { applied: false, reason: 'Comando no reconocido para espejo 3D' };
@@ -510,7 +524,8 @@ export class ExcavatorKinematicsEngine {
       return;
     }
     if (canonical === 'SONIDO') {
-      this.pose.soundPulseMs = 900;
+      this.pose.soundOn = !this.pose.soundOn;
+      this.pose.soundPulseMs = this.pose.soundOn ? 900 : 0;
       return;
     }
 
@@ -528,6 +543,11 @@ export class ExcavatorKinematicsEngine {
     const dtMs = dt * 1000;
     if (this.pose.soundPulseMs > 0) {
       this.pose.soundPulseMs = Math.max(0, this.pose.soundPulseMs - dtMs);
+    }
+    if (this.pose.soundOn) {
+      this.pose.soundWavePhase = (this.pose.soundWavePhase + dt * 0.9) % 1;
+    } else {
+      this.pose.soundWavePhase = 0;
     }
 
     // Secuencia DEMO encadenada (funciona tanto en DEMO local como en vivo al disparar DEMO_AUTO #13)

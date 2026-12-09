@@ -8,11 +8,11 @@ import { ButtonsController } from './components/buttons.js';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
-import { CvView } from './components/cvView.js?v=20261208a';
-import { ImuView } from './components/imuView.js?v=20261208a';
-import { VoiceControl } from './components/voiceControl.js?v=20261208a';
-import { TwinView } from './components/twinView.js?v=20261208a';
-import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208a';
+import { CvView } from './components/cvView.js?v=20261208b';
+import { ImuView } from './components/imuView.js?v=20261208b';
+import { VoiceControl } from './components/voiceControl.js?v=20261208b';
+import { TwinView } from './components/twinView.js?v=20261208b';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208b';
 
 class App {
   constructor() {
@@ -114,7 +114,7 @@ class App {
         this.ejecutarComando(idCmd, 'JOYSTICK_CENTRO_DETENER');
       } else {
         this.#updateDirectionDisplay(`CHASIS: ${nombre}`, 1);
-        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_IZQ_${nombre}`, durationMs: 12000, isLive: true });
+        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_IZQ_${nombre}`, durationMs: 3000, isLive: true });
         this.ejecutarComando(idCmd, `JOY_IZQ_${nombre}`);
       }
     }, {
@@ -131,7 +131,7 @@ class App {
         this.ejecutarComando(idCmd, 'JOYSTICK_CENTRO_DETENER');
       } else {
         this.#updateDirectionDisplay(`EXCAVADORA: ${nombre}`, 1);
-        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_DER_${nombre}`, durationMs: 12000, isLive: true });
+        this.twinView?.mirrorCommand({ comando: nombre, codigo: idCmd, origen: `JOY_DER_${nombre}`, durationMs: 3000, isLive: true });
         this.ejecutarComando(idCmd, `JOY_DER_${nombre}`);
       }
     }, {
@@ -787,7 +787,7 @@ class App {
         comando: isStop ? 'DETENER' : nombre,
         codigo: isStop ? 9 : (codigo ?? id_comando),
         origen,
-        durationMs: 12000,
+        durationMs: 3000,
         isLive: true
       });
     }

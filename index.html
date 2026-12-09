@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="./css/styles.css?v=20261208a">
+  <link rel="stylesheet" href="./css/styles.css?v=20261208b">
   <script type="importmap">
     {
       "imports": {
@@ -128,10 +128,11 @@
               <span id="twinMiniCmdControl" class="badge bg-dark border border-secondary text-secondary font-monospace" style="font-size: 0.56rem;">DETENER</span>
             </div>
             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-              <button id="btnControlSyncLight3D" type="button" class="btn btn-warning btn-sm py-0 px-1 text-dark fw-bold" style="font-size: 0.56rem;" title="Sincronizar solo la luz del modelo 3D (sin enviar orden al carro físico)">Luz: ON</button>
-              <button id="btnControlReset3D" type="button" class="btn btn-outline-warning btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Centrar excavadora 3D">Centrar</button>
-              <button id="btnControlOpenFull3D" type="button" class="btn btn-outline-info btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Abrir visor 3D ampliado">3D</button>
-              <button id="btnControlToggle3D" type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="font-size: 0.58rem;" title="Ocultar o mostrar vista 3D">Ocultar</button>
+              <button id="btnControlSyncLight3D" type="button" class="btn btn-warning btn-sm py-0 px-1 text-dark fw-bold" style="font-size: 0.54rem;" title="Sincronizar solo la luz del modelo 3D (sin enviar orden al carro físico)">Luz: ON</button>
+              <button id="btnControlSyncSound3D" type="button" class="btn btn-info btn-sm py-0 px-1 text-dark fw-bold" style="font-size: 0.54rem;" title="Sincronizar solo el sonido del modelo 3D (sin enviar orden al carro físico)">Son: ON</button>
+              <button id="btnControlReset3D" type="button" class="btn btn-outline-warning btn-sm py-0 px-1" style="font-size: 0.56rem;" title="Centrar excavadora 3D">Centrar</button>
+              <button id="btnControlOpenFull3D" type="button" class="btn btn-outline-info btn-sm py-0 px-1" style="font-size: 0.56rem;" title="Abrir visor 3D ampliado">3D</button>
+              <button id="btnControlToggle3D" type="button" class="btn btn-outline-secondary btn-sm py-0 px-1" style="font-size: 0.56rem;" title="Ocultar o mostrar vista 3D">Ocultar</button>
             </div>
           </div>
           <div id="twinDockControl" class="twin-dock-stage twin-dock-control" aria-label="Vista previa 3D en vivo de la excavadora">
@@ -1433,6 +1434,9 @@
                     <button id="btnTwinSyncLight3D" type="button" class="btn btn-warning btn-sm py-0 px-2 text-dark fw-bold" style="font-size:0.64rem;" title="Sincronizar solo el estado visual de la luz 3D sin mover el vehículo físico">
                       Luz 3D: ON
                     </button>
+                    <button id="btnTwinSyncSound3D" type="button" class="btn btn-info btn-sm py-0 px-2 text-dark fw-bold" style="font-size:0.64rem;" title="Sincronizar solo el estado visual del sonido 3D sin mover el vehículo físico">
+                      Sonido 3D: ON
+                    </button>
                     <button id="btnTwinResetPose" type="button" class="btn btn-outline-warning btn-sm py-0 px-2" style="font-size:0.64rem;">
                       Centrar pose
                     </button>
@@ -1596,6 +1600,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="./js/app.js?v=20261208a"></script>
+  <script type="module" src="./js/app.js?v=20261208b"></script>
 </body>
 </html>

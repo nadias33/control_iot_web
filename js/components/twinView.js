@@ -1,8 +1,8 @@
 import { CONFIG } from '../config.js';
 import { wsManager } from '../websocket/wsManager.js';
-import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js?v=20261208a';
-import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js?v=20261208a';
-import { buildExcavatorModel } from '../twin/excavator-model.js?v=20261208a';
+import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js?v=20261208b';
+import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js?v=20261208b';
+import { buildExcavatorModel } from '../twin/excavator-model.js?v=20261208b';
 
 const CAMERA_PRESETS = Object.freeze({
   iso: { pos: [2.15, 1.55, 2.25], target: [0, 0.38, 0.25] },
@@ -118,7 +118,13 @@ export class TwinView {
         id('btnControlSyncLight3D'),
         id('btnTwinSyncLight3D')
       ].filter(Boolean),
+      syncSoundButtons: [
+        id('btnControlSyncSound3D'),
+        id('btnTwinSyncSound3D')
+      ].filter(Boolean),
       ctrlLightSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="LUZ"]'),
+      ctrlSoundSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="SONIDO"]'),
+      ctrlSpeedSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="VELOCIDAD"]'),
       ctrlDemoSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="DEMO_AUTO"]')
     };
   }
@@ -168,6 +174,13 @@ export class TwinView {
         const nextOn = this.engine.toggleLightLocalOnly();
         this.excavator?.updateFromPose(this.engine.getSnapshot().pose);
         this.onAppLog?.(`[3D LUZ] Estado visual sincronizado localmente: ${nextOn ? 'ENCENDIDA' : 'APAGADA'} (sin enviar al carro físico).`);
+      });
+    });
+    this.els.syncSoundButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextOn = this.engine.toggleSoundLocalOnly();
+        this.excavator?.updateFromPose(this.engine.getSnapshot().pose);
+        this.onAppLog?.(`[3D SONIDO] Estado visual sincronizado localmente: ${nextOn ? 'ENCENDIDO' : 'APAGADO'} (sin enviar al carro físico).`);
       });
     });
 
@@ -329,7 +342,7 @@ export class TwinView {
    * Refleja de inmediato en el modelo 3D cualquier orden disparada desde Joysticks,
    * Switches, Voz Mickey, Gestos CV o Giroscopio IMU.
    */
-  mirrorCommand({ comando, codigo, origen = 'CONTROL', durationMs = 12000, isLive = false } = {}) {
+  mirrorCommand({ comando, codigo, origen = 'CONTROL', durationMs = 3000, isLive = false } = {}) {
     const res = this.engine.applyLiveMirrorCommand(
       { comando, codigo, origen, durationMs, isLive },
       Date.now()
@@ -743,6 +756,24 @@ export class TwinView {
     if (this.els.ctrlLightSwitch) {
       this.els.ctrlLightSwitch.classList.toggle('is-on', lightOn);
     }
+
+    const soundOn = Boolean(snap.pose?.soundOn);
+    this.els.syncSoundButtons?.forEach((btn) => {
+      const isCompact = btn.id === 'btnControlSyncSound3D';
+      btn.textContent = isCompact
+        ? (soundOn ? 'Son: ON' : 'Son: OFF')
+        : (soundOn ? 'Sonido 3D: ON' : 'Sonido 3D: OFF');
+      btn.className = soundOn
+        ? `btn btn-info btn-sm py-0 ${isCompact ? 'px-1' : 'px-2'} text-dark fw-bold`
+        : `btn btn-outline-secondary btn-sm py-0 ${isCompact ? 'px-1' : 'px-2'}`;
+    });
+    if (this.els.ctrlSoundSwitch) {
+      this.els.ctrlSoundSwitch.classList.toggle('is-on', soundOn);
+    }
+    if (this.els.ctrlSpeedSwitch) {
+      this.els.ctrlSpeedSwitch.classList.toggle('is-on', Boolean(snap.pose?.highSpeed));
+    }
+
     if (this.els.ctrlDemoSwitch) {
       this.els.ctrlDemoSwitch.classList.toggle('is-on', Boolean(snap.demoSequenceActive));
     }
@@ -764,7 +795,7 @@ export class TwinView {
     if (!this.els.outTelemetryAngles || !pose) return;
     const deg = (r) => `${Math.round((r * 180) / Math.PI)}°`;
     this.els.outTelemetryAngles.textContent =
-      `Cabina: ${deg(pose.cabinYawRad)} · Brazo: ${deg(pose.boomPitchRad)} · Secundario: ${deg(pose.stickPitchRad)} · Cucharón: ${deg(pose.bucketPitchRad)} · Luz: ${pose.lightOn ? 'ON' : 'OFF'} · Vel: ${pose.highSpeed ? 'ALTA' : 'NORMAL'}`;
+      `Cabina: ${deg(pose.cabinYawRad)} · Brazo: ${deg(pose.boomPitchRad)} · Secundario: ${deg(pose.stickPitchRad)} · Cucharón: ${deg(pose.bucketPitchRad)} · Luz: ${pose.lightOn ? 'ON' : 'OFF'} · Sonido: ${pose.soundOn ? 'ON' : 'OFF'} · Vel: ${pose.highSpeed ? 'ALTA' : 'NORMAL'}`;
   }
 
   #renderDeviationTable() {

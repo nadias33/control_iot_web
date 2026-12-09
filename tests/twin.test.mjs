@@ -174,19 +174,18 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
   eng.setWsConnected(true);
 
-  // 1. Joystick izquierdo empuja AVANZAR (duración sostenida 12000 ms)
+  // 1. Joystick izquierdo empuja AVANZAR (igualado a DURACION_MANUAL_MS = 3000 ms del ESP8266 RN10)
   const mir = eng.applyLiveMirrorCommand({
     comando: 'AVANZAR',
     codigo: 1,
     origen: 'JOY_IZQ_AVANZAR',
-    durationMs: 12000,
     isLive: true
   }, 1000);
   assert.equal(mir.applied, true);
   assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
-  assert.ok(eng.getSnapshot().motionRemainingMs >= 11000);
+  assert.equal(eng.getSnapshot().motionRemainingMs, 3000);
 
-  // 2. Eco WSS 40 ms después sin duracion_ms no recorta el movimiento sostenido
+  // 2. Eco WSS 40 ms después sin duracion_ms mantiene la ventana RN10 de 3000 ms
   eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
     id_vehiculo: 1,
     comando: 'AVANZAR',
@@ -195,7 +194,7 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
     timestamp: '2026-12-07T12:00:01.000Z'
   }, 1040);
   assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
-  assert.ok(eng.getSnapshot().motionRemainingMs >= 11000);
+  assert.equal(eng.getSnapshot().motionRemainingMs, 3000);
 
   // 3. Soltar joystick -> DETENER frena de inmediato
   eng.applyLiveMirrorCommand({ comando: 'DETENER', codigo: 9, origen: 'JOY_NEUTRO', isLive: true }, 1500);
@@ -221,6 +220,26 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   // 5. Segundo toque intencional > 700 ms después sí vuelve a encender la luz
   eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2900);
   assert.equal(eng.getSnapshot().pose.lightOn, true);
+
+  // 6. Toggle discreto SONIDO (arranca ON igual que el carro físico -> apaga a OFF) + eco WSS deduplicado + ajuste local
+  assert.equal(eng.getSnapshot().pose.soundOn, true);
+  eng.step(0.05);
+  assert.ok(eng.getSnapshot().pose.soundWavePhase > 0, 'Con sonido ON las ondas deben animarse');
+
+  eng.applyLiveMirrorCommand({ comando: 'SONIDO', codigo: 8, origen: 'CONTROL_SONIDO', isLive: true }, 3000);
+  assert.equal(eng.getSnapshot().pose.soundOn, false);
+  const echoSon = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'SONIDO',
+    codigo: 8,
+    origen: 'CONTROL_SONIDO',
+    timestamp: '2026-12-08T20:10:00.000Z'
+  }, 3045);
+  assert.equal(echoSon.deduplicatedToggle, true);
+  assert.equal(eng.getSnapshot().pose.soundOn, false, 'El eco WSS no debe volver a encender el sonido recién apagado');
+
+  eng.toggleSoundLocalOnly();
+  assert.equal(eng.getSnapshot().pose.soundOn, true);
 });
 
 test('DEMO_AUTO (#13) no se congela con el eco WSS y DEMO RDS (DEMO_INICIO/DEMO_MOVIMIENTO) anima cada paso', () => {

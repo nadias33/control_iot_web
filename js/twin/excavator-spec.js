@@ -106,7 +106,7 @@ export const KINEMATIC_LIMITS = Object.freeze({
   // Arena acotada en el visor 3D (evita deriva fuera del suelo visible)
   arenaLimitUnits: 3.6,
   maxDeltaSec: 0.05,             // Delta máximo acotado por frame (50 ms)
-  defaultCommandDurationMs: 4500 // Duración máxima de animación continua si no llega STOP
+  defaultCommandDurationMs: 3000 // Igualado a DURACION_MANUAL_MS = 3000 del ESP8266 (Regla RN10)
 });
 
 export const HIERARCHY_NODE_NAMES = Object.freeze({

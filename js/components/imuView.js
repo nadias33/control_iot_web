@@ -573,7 +573,7 @@ export class ImuView {
       comando: packet.nombre,
       codigo: packet.codigo,
       origen: packet.origen || 'IMU_GIROSCOPIO',
-      durationMs: 12000,
+      durationMs: 3000,
       isLive: packet.mode === 'LIVE'
     });
 
