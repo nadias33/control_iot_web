@@ -207,6 +207,7 @@ export class ImuView {
       const wantsArm = Boolean(e.target.checked);
       if (!wantsArm) {
         this.controller.setHoldActive(false);
+        this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'IMU_DESARMADO', isLive: false });
         return;
       }
       const isNeutral = Boolean(this.latestOrientationEval && this.latestOrientationEval.isNeutral);
@@ -354,6 +355,7 @@ export class ImuView {
     }
     if (this.sensors.active || this.controller.getState().armed) {
       this.controller.disarmAndStop(reason);
+      this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'IMU_STOP', isLive: false });
       this.sensors.stop();
       this.controller.setSensorHealthy(false, reason);
     }
@@ -363,6 +365,7 @@ export class ImuView {
     if (this.sensors.active) {
       this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
       this.controller.disarmAndStop('SENSORES_DESACTIVADOS');
+      this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'IMU_OFF', isLive: false });
       this.sensors.stop();
       this.controller.setSensorHealthy(false, 'Sensores desactivados');
       return;

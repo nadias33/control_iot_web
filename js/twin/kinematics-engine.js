@@ -68,31 +68,69 @@ const CODE_TO_CANONICAL = Object.freeze({
 
 const NAME_ALIASES = Object.freeze({
   AVANZAR: 'AVANZAR',
+  ADELANTE: 'AVANZAR',
+  FORWARD: 'AVANZAR',
   RETROCEDER: 'RETROCEDER',
+  ATRAS: 'RETROCEDER',
+  BACKWARD: 'RETROCEDER',
   GIRAR_IZQUIERDA: 'GIRAR_IZQUIERDA',
   GIRAR_IZQ: 'GIRAR_IZQUIERDA',
+  IZQUIERDA: 'GIRAR_IZQUIERDA',
+  TRACK_LEFT: 'GIRAR_IZQUIERDA',
   GIRAR_DERECHA: 'GIRAR_DERECHA',
   GIRAR_DER: 'GIRAR_DERECHA',
+  DERECHA: 'GIRAR_DERECHA',
+  TRACK_RIGHT: 'GIRAR_DERECHA',
   SUBIR_GARRA: 'SUBIR_GARRA',
   SUBIR_BRAZO: 'SUBIR_GARRA',
+  SUBIR_PALA: 'SUBIR_GARRA',
+  UNINSTALL: 'SUBIR_GARRA',
+  DESCARGAR: 'SUBIR_GARRA',
+  DESENGANCHE: 'SUBIR_GARRA',
   BAJAR_GARRA: 'BAJAR_GARRA',
   BAJAR_BRAZO: 'BAJAR_GARRA',
+  BAJAR_PALA: 'BAJAR_GARRA',
+  DIG: 'BAJAR_GARRA',
+  CAVAR: 'BAJAR_GARRA',
+  EXCAVAR: 'BAJAR_GARRA',
   LUZ: 'LUZ',
+  LUCES: 'LUZ',
+  LIGHT: 'LUZ',
   SONIDO: 'SONIDO',
+  MUSICA: 'SONIDO',
+  MUSIC: 'SONIDO',
+  BOCINA: 'SONIDO',
+  CLAXON: 'SONIDO',
   DETENER: 'DETENER',
   STOP: 'DETENER',
+  PARAR: 'DETENER',
+  ALTO: 'DETENER',
   CABINA_IZQUIERDA: 'CABINA_IZQUIERDA',
   CABINA_IZQ: 'CABINA_IZQUIERDA',
+  GIRAR_CABINA_IZQ: 'CABINA_IZQUIERDA',
+  GIRAR_CABINA_IZQUIERDA: 'CABINA_IZQUIERDA',
+  ROTAR_CABINA_IZQUIERDA: 'CABINA_IZQUIERDA',
+  TURNTABLE_LEFT: 'CABINA_IZQUIERDA',
   CABINA_DERECHA: 'CABINA_DERECHA',
   CABINA_DER: 'CABINA_DERECHA',
+  GIRAR_CABINA_DER: 'CABINA_DERECHA',
+  GIRAR_CABINA_DERECHA: 'CABINA_DERECHA',
+  ROTAR_CABINA_DERECHA: 'CABINA_DERECHA',
+  TURNTABLE_RIGHT: 'CABINA_DERECHA',
   VELOCIDAD: 'VELOCIDAD',
-  DEMO_AUTO: 'DEMO_AUTO'
+  SPEED: 'VELOCIDAD',
+  DEMO_AUTO: 'DEMO_AUTO',
+  ONE_KEY_DEMO: 'DEMO_AUTO',
+  DEMO: 'DEMO_AUTO',
+  AUTODEMO: 'DEMO_AUTO'
 });
 
 export function resolveCanonicalCommand({ comando, codigo } = {}) {
   const norm = String(comando || '')
     .trim()
     .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\s-]+/g, '_');
   if (NAME_ALIASES[norm]) return NAME_ALIASES[norm];
   const numCode = Number(codigo);
@@ -101,13 +139,17 @@ export function resolveCanonicalCommand({ comando, codigo } = {}) {
 }
 
 const LOCAL_DEMO_SCRIPT = Object.freeze([
-  { cmd: 'AVANZAR', durationMs: 1100 },
-  { cmd: 'CABINA_DERECHA', durationMs: 900 },
+  { cmd: 'AVANZAR', durationMs: 1200 },
+  { cmd: 'GIRAR_DERECHA', durationMs: 900 },
+  { cmd: 'CABINA_DERECHA', durationMs: 1000 },
+  { cmd: 'BAJAR_GARRA', durationMs: 1300 },
+  { cmd: 'SUBIR_GARRA', durationMs: 1300 },
+  { cmd: 'CABINA_IZQUIERDA', durationMs: 1100 },
+  { cmd: 'GIRAR_IZQUIERDA', durationMs: 900 },
+  { cmd: 'RETROCEDER', durationMs: 1200 },
   { cmd: 'BAJAR_GARRA', durationMs: 1100 },
   { cmd: 'SUBIR_GARRA', durationMs: 1100 },
-  { cmd: 'CABINA_IZQUIERDA', durationMs: 900 },
-  { cmd: 'RETROCEDER', durationMs: 1100 },
-  { cmd: 'DETENER', durationMs: 500 }
+  { cmd: 'DETENER', durationMs: 400 }
 ]);
 
 export class ExcavatorKinematicsEngine {
@@ -128,10 +170,14 @@ export class ExcavatorKinematicsEngine {
     this.lastEventReceivedAtMs = 0;
     this.lastDiscreteToggle = { cmd: '', atMs: 0 };
 
-    // Secuencia DEMO local
+    // La excavadora física 1/64 "970 TOP" enciende con su LED frontal prendido por defecto
+    this.initialLightOn = options.initialLightOn !== undefined ? Boolean(options.initialLightOn) : true;
+
+    // Secuencia DEMO automática (DEMO_AUTO #13)
     this.demoSequenceActive = false;
     this.demoStepIdx = 0;
     this.demoStepElapsedMs = 0;
+    this.demoStartedAtMs = 0;
 
     this.resetPose();
   }
@@ -155,7 +201,7 @@ export class ExcavatorKinematicsEngine {
       bucketPitchRad: p.bucketPitchRad,
       trackLeftOffset: 0,
       trackRightOffset: 0,
-      lightOn: false,
+      lightOn: this.initialLightOn,
       highSpeed: false,
       soundPulseMs: 0
     };
@@ -163,7 +209,30 @@ export class ExcavatorKinematicsEngine {
     this.activeOrigin = 'INICIAL';
     this.motionRemainingMs = 0;
     this.demoSequenceActive = false;
+    this.demoStartedAtMs = 0;
     this.poseStatusLabel = this.mode === 'DEMO' ? 'DEMO local (sin escritura física)' : 'Pose estimada (sin sensores físicos)';
+    this._emit();
+  }
+
+  /**
+   * Invierte únicamente el estado visual de la luz en el modelo 3D (sin enviar orden al carro físico)
+   * para realinear en 1 clic si la excavadora física se encendió o cambió de estado fuera de la app.
+   */
+  toggleLightLocalOnly() {
+    this.pose.lightOn = !this.pose.lightOn;
+    this.poseStatusLabel = `Luz 3D ajustada manualmente (${this.pose.lightOn ? 'ENCENDIDA' : 'APAGADA'})`;
+    this._emit();
+    return this.pose.lightOn;
+  }
+
+  _startDemoAutoSequence(originStr, label, nowMs = Date.now()) {
+    this.demoSequenceActive = true;
+    this.demoStartedAtMs = nowMs;
+    this.demoStepIdx = 0;
+    this.demoStepElapsedMs = 0;
+    const first = LOCAL_DEMO_SCRIPT[0];
+    this._activateCommand(first.cmd, originStr, first.durationMs);
+    this.poseStatusLabel = label;
     this._emit();
   }
 
@@ -227,13 +296,7 @@ export class ExcavatorKinematicsEngine {
     if (!canonical) return { ok: false, reason: `Comando desconocido: ${commandName}` };
 
     if (canonical === 'DEMO_AUTO') {
-      this.demoSequenceActive = true;
-      this.demoStepIdx = 0;
-      this.demoStepElapsedMs = 0;
-      const first = LOCAL_DEMO_SCRIPT[0];
-      this._activateCommand(first.cmd, 'DEMO_LOCAL_AUTO', first.durationMs);
-      this.poseStatusLabel = 'DEMO local · Secuencia automática';
-      this._emit();
+      this._startDemoAutoSequence('DEMO_LOCAL_AUTO', 'DEMO local · Secuencia automática', Date.now());
       return { ok: true, canonical };
     }
 
@@ -270,15 +333,11 @@ export class ExcavatorKinematicsEngine {
     }
 
     if (canonical === 'DEMO_AUTO') {
-      this.demoSequenceActive = true;
-      this.demoStepIdx = 0;
-      this.demoStepElapsedMs = 0;
-      const first = LOCAL_DEMO_SCRIPT[0];
-      this._activateCommand(first.cmd, originStr, first.durationMs);
-      this.poseStatusLabel = isLive
-        ? 'Sincronizado en vivo · Secuencia DEMO'
-        : 'Vista espejo · Secuencia DEMO';
-      this._emit();
+      this._startDemoAutoSequence(
+        originStr,
+        isLive ? 'Sincronizado en vivo · Secuencia DEMO' : 'Vista espejo · Secuencia DEMO',
+        nowMs
+      );
       return { applied: true, canonical };
     }
 
@@ -313,6 +372,7 @@ export class ExcavatorKinematicsEngine {
     const allowed = new Set([
       'ESTADO_INICIAL',
       'MOVIMIENTO_INDIVIDUAL',
+      'DEMO_INICIO',
       'DEMO_MOVIMIENTO',
       'DEMO_FIN',
       'DEMO_CANCELADA'
@@ -325,6 +385,16 @@ export class ExcavatorKinematicsEngine {
     const msgVeh = payload.id_vehiculo ?? data.id_vehiculo ?? null;
     if (msgVeh !== null && Number(msgVeh) !== this.vehicleId) {
       return { applied: false, reason: 'Evento corresponde a otro vehículo' };
+    }
+
+    if (tipo === 'DEMO_INICIO') {
+      this.demoSequenceActive = false;
+      this.lastEventSignature = '';
+      this.lastEventTimestampMs = 0;
+      this.activeOrigin = `WSS_DEMO_${data.id_demo ?? ''}`.replace(/_$/, '');
+      this.poseStatusLabel = 'DEMO RDS en vivo · Ejecutando pasos WSS';
+      this._emit();
+      return { applied: true, canonical: 'DETENER' };
     }
 
     if (tipo === 'DEMO_FIN' || tipo === 'DEMO_CANCELADA') {
@@ -342,18 +412,19 @@ export class ExcavatorKinematicsEngine {
       return { applied: false, reason: 'Evento WSS sin comando del catálogo' };
     }
 
-    // Validación de obsolescencia por timestamp cuando el evento lo incluye
+    // Validación de obsolescencia por timestamp para movimientos individuales (los pasos DEMO_MOVIMIENTO siguen su orden del servidor)
     const tsRaw = data.timestamp || payload.timestamp || data.fecha_actualizacion || null;
     const parsedTs = tsRaw ? Date.parse(String(tsRaw)) : NaN;
-    if (Number.isFinite(parsedTs) && tipo !== 'ESTADO_INICIAL') {
+    if (Number.isFinite(parsedTs) && tipo === 'MOVIMIENTO_INDIVIDUAL') {
       if (parsedTs + 50 < this.lastEventTimestampMs) {
         return { applied: false, reason: 'Evento WSS obsoleto descartado' };
       }
       this.lastEventTimestampMs = parsedTs;
     }
 
-    // Deduplicación de eventos idénticos consecutivos en ventana corta (< 120 ms)
-    const sig = `${tipo}|${canonical}|${data.origen || payload.origen || ''}|${tsRaw || ''}`;
+    // Deduplicación de eventos idénticos consecutivos en ventana corta (< 120 ms), respetando número de orden DEMO
+    const ordenTag = data.orden ?? payload.orden ?? '';
+    const sig = `${tipo}|${ordenTag}|${canonical}|${data.origen || payload.origen || ''}|${tsRaw || ''}`;
     if (sig === this.lastEventSignature && nowMs - this.lastEventReceivedAtMs < 120) {
       return { applied: false, reason: 'Evento WSS duplicado ignorado' };
     }
@@ -370,18 +441,32 @@ export class ExcavatorKinematicsEngine {
       return { applied: true, canonical };
     }
 
+    const originStr = String(
+      data.origen || payload.origen || (tipo === 'DEMO_MOVIMIENTO' ? `DEMO_PASO_${ordenTag || 1}` : `WSS_${tipo}`)
+    );
+
+    // Si llega DEMO_AUTO (#13) por WSS: conserva la secuencia si ya inició localmente o la inicia en vivo
+    if (canonical === 'DEMO_AUTO') {
+      if (this.demoSequenceActive && Math.abs(nowMs - this.demoStartedAtMs) < 2500) {
+        this.activeOrigin = originStr;
+        this.poseStatusLabel = 'Sincronizado WSS · Secuencia DEMO en curso';
+        this._emit();
+        return { applied: true, canonical };
+      }
+      this._startDemoAutoSequence(originStr, 'Sincronizado WSS · Secuencia DEMO en curso', nowMs);
+      return { applied: true, canonical };
+    }
+
     const hasExplicitDur = Number.isFinite(Number(data.duracion_ms));
     const durMs = hasExplicitDur
-      ? clamp(Number(data.duracion_ms), 200, 15000)
+      ? clamp(Number(data.duracion_ms), 150, 30000)
       : (this.activeCommand === canonical && this.motionRemainingMs > this.limits.defaultCommandDurationMs
         ? this.motionRemainingMs
         : this.limits.defaultCommandDurationMs);
 
-    const originStr = String(data.origen || payload.origen || `WSS_${tipo}`);
-
     // Evita doble toggle en LUZ / VELOCIDAD / SONIDO cuando ya se reflejó localmente hace < 700 ms
     if (canonical === 'LUZ' || canonical === 'VELOCIDAD' || canonical === 'SONIDO') {
-      if (this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
+      if (tipo !== 'DEMO_MOVIMIENTO' && this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
         this.activeOrigin = originStr;
         this.poseStatusLabel = 'Sincronizado WSS · Pose estimada';
         this._emit();
@@ -390,10 +475,12 @@ export class ExcavatorKinematicsEngine {
       this.lastDiscreteToggle = { cmd: canonical, atMs: nowMs };
     }
 
-    // En modo REAL (o vista espejo WSS), anima a partir del evento validado
+    // En modo REAL (o vista espejo WSS / DEMO RDS), anima a partir del evento validado
     this.demoSequenceActive = false;
     this._activateCommand(canonical, originStr, durMs);
-    this.poseStatusLabel = 'Pose estimada · Evento WSS (sin encoders físicos)';
+    this.poseStatusLabel = tipo === 'DEMO_MOVIMIENTO'
+      ? `DEMO RDS en vivo · Paso #${ordenTag || 1} (${canonical})`
+      : 'Pose estimada · Evento WSS (sin encoders físicos)';
     this._emit();
     return { applied: true, canonical };
   }
@@ -428,7 +515,7 @@ export class ExcavatorKinematicsEngine {
     }
 
     this.activeCommand = canonical;
-    this.motionRemainingMs = clamp(Number(durationMs) || this.limits.defaultCommandDurationMs, 150, 15000);
+    this.motionRemainingMs = clamp(Number(durationMs) || this.limits.defaultCommandDurationMs, 150, 30000);
   }
 
   /**
@@ -443,8 +530,8 @@ export class ExcavatorKinematicsEngine {
       this.pose.soundPulseMs = Math.max(0, this.pose.soundPulseMs - dtMs);
     }
 
-    // Secuencia DEMO local encadenada
-    if (this.mode === 'DEMO' && this.demoSequenceActive) {
+    // Secuencia DEMO encadenada (funciona tanto en DEMO local como en vivo al disparar DEMO_AUTO #13)
+    if (this.demoSequenceActive) {
       this.demoStepElapsedMs += dtMs;
       const curStep = LOCAL_DEMO_SCRIPT[this.demoStepIdx];
       if (curStep && this.demoStepElapsedMs >= curStep.durationMs) {
@@ -452,10 +539,10 @@ export class ExcavatorKinematicsEngine {
         this.demoStepElapsedMs = 0;
         if (this.demoStepIdx >= LOCAL_DEMO_SCRIPT.length) {
           this.demoSequenceActive = false;
-          this.stopMotion('DEMO_LOCAL_FIN');
+          this.stopMotion('DEMO_FIN');
         } else {
           const next = LOCAL_DEMO_SCRIPT[this.demoStepIdx];
-          this._activateCommand(next.cmd, 'DEMO_LOCAL_AUTO', next.durationMs);
+          this._activateCommand(next.cmd, 'DEMO_AUTO', next.durationMs);
           this._emit();
         }
       }
@@ -576,6 +663,7 @@ export class ExcavatorKinematicsEngine {
       wsConnected: this.wsConnected,
       activeCommand: this.activeCommand,
       activeOrigin: this.activeOrigin,
+      demoSequenceActive: this.demoSequenceActive,
       motionRemainingMs: Math.round(this.motionRemainingMs),
       poseStatusLabel: this.poseStatusLabel,
       pose: { ...this.pose }

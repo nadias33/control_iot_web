@@ -165,6 +165,9 @@ export class CvView {
         this.#showGuardAlert(res.reason, 'danger');
       } else {
         this.#hideGuardAlert();
+        if (!wantsArm) {
+          this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'CV_DESARMADO', isLive: false });
+        }
       }
     });
 
@@ -375,6 +378,7 @@ export class CvView {
   stopCamera(reason = 'CIERRE_CAMARA') {
     this.#cancelCalibrationCapture();
     this.controller.disarmAndStop(reason);
+    this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'CV_CAMARA_OFF', isLive: false });
     this.tracker.stopLoop();
     this.camera.stop();
     this.loopHandle = null;
@@ -452,7 +456,17 @@ export class CvView {
     }
 
     this.#renderGestureCard(evalResult);
-    this.controller.processFrame(evalResult, performance.now());
+    const frameRes = this.controller.processFrame(evalResult, performance.now());
+    // En Simulación Local, refleja de inmediato gestos confirmados en la excavadora 3D incluso antes de armar
+    if (frameRes && frameRes.dispatchedMode === 'PREVIEW_DESARMADO' && this.controller.getState().mode === 'SIMULATION') {
+      this.onMotionPreview?.({
+        comando: frameRes.commandKey,
+        codigo: frameRes.codigo,
+        origen: 'CV_PRACTICA',
+        durationMs: 12000,
+        isLive: false
+      });
+    }
   }
 
   async #handleDispatch(packet) {

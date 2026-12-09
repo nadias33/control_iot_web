@@ -1,8 +1,8 @@
 import { CONFIG } from '../config.js';
 import { wsManager } from '../websocket/wsManager.js';
-import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js?v=20261207c';
-import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js?v=20261207c';
-import { buildExcavatorModel } from '../twin/excavator-model.js?v=20261207c';
+import { DIMENSION_DEVIATION_TABLE } from '../twin/excavator-spec.js?v=20261208a';
+import { ExcavatorKinematicsEngine } from '../twin/kinematics-engine.js?v=20261208a';
+import { buildExcavatorModel } from '../twin/excavator-model.js?v=20261208a';
 
 const CAMERA_PRESETS = Object.freeze({
   iso: { pos: [2.15, 1.55, 2.25], target: [0, 0.38, 0.25] },
@@ -113,7 +113,13 @@ export class TwinView {
         id('btnControlReset3D'),
         id('btnCvReset3D'),
         id('btnImuReset3D')
-      ].filter(Boolean)
+      ].filter(Boolean),
+      syncLightButtons: [
+        id('btnControlSyncLight3D'),
+        id('btnTwinSyncLight3D')
+      ].filter(Boolean),
+      ctrlLightSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="LUZ"]'),
+      ctrlDemoSwitch: document.querySelector('#viewControl .fn-switch[data-cmd-key="DEMO_AUTO"]')
     };
   }
 
@@ -156,6 +162,13 @@ export class TwinView {
     this.els.btnResetPose?.addEventListener('click', () => this.resetPoseAndCamera('iso'));
     this.els.miniResetButtons.forEach((btn) => {
       btn.addEventListener('click', () => this.resetPoseAndCamera('compact'));
+    });
+    this.els.syncLightButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextOn = this.engine.toggleLightLocalOnly();
+        this.excavator?.updateFromPose(this.engine.getSnapshot().pose);
+        this.onAppLog?.(`[3D LUZ] Estado visual sincronizado localmente: ${nextOn ? 'ENCENDIDA' : 'APAGADA'} (sin enviar al carro físico).`);
+      });
     });
 
     this.els.btnFullscreen?.addEventListener('click', () => this.#toggleFullscreen());
@@ -201,6 +214,7 @@ export class TwinView {
 
     wsManager.on('ESTADO_INICIAL', (p) => forwardWss('ESTADO_INICIAL', p));
     wsManager.on('MOVIMIENTO_INDIVIDUAL', (p) => forwardWss('MOVIMIENTO_INDIVIDUAL', p));
+    wsManager.on('DEMO_INICIO', (p) => forwardWss('DEMO_INICIO', p));
     wsManager.on('DEMO_MOVIMIENTO', (p) => forwardWss('DEMO_MOVIMIENTO', p));
     wsManager.on('DEMO_FIN', (p) => forwardWss('DEMO_FIN', p));
     wsManager.on('DEMO_CANCELADA', (p) => forwardWss('DEMO_CANCELADA', p));
@@ -715,6 +729,23 @@ export class TwinView {
         ? 'badge bg-info text-dark font-monospace'
         : 'badge bg-dark border border-secondary text-secondary font-monospace';
     });
+
+    const lightOn = Boolean(snap.pose?.lightOn);
+    this.els.syncLightButtons?.forEach((btn) => {
+      const isCompact = btn.id === 'btnControlSyncLight3D';
+      btn.textContent = isCompact
+        ? (lightOn ? 'Luz: ON' : 'Luz: OFF')
+        : (lightOn ? 'Luz 3D: ON' : 'Luz 3D: OFF');
+      btn.className = lightOn
+        ? `btn btn-warning btn-sm py-0 ${isCompact ? 'px-1' : 'px-2'} text-dark fw-bold`
+        : `btn btn-outline-secondary btn-sm py-0 ${isCompact ? 'px-1' : 'px-2'}`;
+    });
+    if (this.els.ctrlLightSwitch) {
+      this.els.ctrlLightSwitch.classList.toggle('is-on', lightOn);
+    }
+    if (this.els.ctrlDemoSwitch) {
+      this.els.ctrlDemoSwitch.classList.toggle('is-on', Boolean(snap.demoSequenceActive));
+    }
 
     this.els.btnModeDemo?.classList.toggle('active', !isReal);
     this.els.btnModeReal?.classList.toggle('active', isReal);

@@ -236,7 +236,13 @@ export function buildExcavatorModel(THREE) {
   const mats = {
     amber: new THREE.MeshStandardMaterial({ color: P.amberBody, roughness: 0.36, metalness: 0.18 }),
     cabWhite: new THREE.MeshStandardMaterial({ color: P.cabWhite, roughness: 0.28, metalness: 0.08 }),
-    glass: new THREE.MeshStandardMaterial({ color: P.cabGlass, roughness: 0.12, metalness: 0.45 }),
+    glass: new THREE.MeshStandardMaterial({
+      color: P.cabGlass,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0,
+      roughness: 0.12,
+      metalness: 0.45
+    }),
     engineGray: new THREE.MeshStandardMaterial({ color: P.engineCoverGray, roughness: 0.55, metalness: 0.25 }),
     trackFrame: new THREE.MeshStandardMaterial({ color: P.trackFrameGray, roughness: 0.48, metalness: 0.35 }),
     rubber: new THREE.MeshStandardMaterial({ color: P.trackRubber, roughness: 0.88, metalness: 0.05 }),
@@ -420,15 +426,35 @@ export function buildExcavatorModel(THREE) {
   roofBeacon.position.set(0, 0.308, -0.02);
   cab.add(roofBeacon);
 
-  const headlamp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.025), mats.headlight);
+  const headlamp = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.036, 0.03), mats.headlight);
   headlamp.name = HIERARCHY_NODE_NAMES.cabLight;
-  headlamp.position.set(0, 0.285, 0.148);
+  headlamp.position.set(0, 0.286, 0.15);
   cab.add(headlamp);
 
-  const cabSpot = new THREE.SpotLight(0xfff4b8, 0, 5.5, Math.PI / 5, 0.45, 1.2);
-  cabSpot.position.set(0, 0.285, 0.16);
+  // Haz volumétrico translúcido al frente de la cabina (visible de inmediato cuando la luz está encendida)
+  const beamGeo = new THREE.ConeGeometry(0.28, 1.05, 18, 1, true);
+  beamGeo.translate(0, -0.525, 0);
+  beamGeo.rotateX(-Math.PI / 2 + 0.24);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const lightBeam = new THREE.Mesh(beamGeo, beamMat);
+  lightBeam.position.set(0, 0.28, 0.165);
+  cab.add(lightBeam);
+
+  // Luz interior cálida dentro de la cabina (como en la excavadora RC física)
+  const cabInteriorLight = new THREE.PointLight(0xfde68a, 0, 1.4, 1.5);
+  cabInteriorLight.position.set(0, 0.18, 0.04);
+  cab.add(cabInteriorLight);
+
+  const cabSpot = new THREE.SpotLight(0xfff6c4, 0, 6.5, Math.PI / 4.2, 0.48, 1.05);
+  cabSpot.position.set(0, 0.285, 0.165);
   const spotTarget = new THREE.Object3D();
-  spotTarget.position.set(0, -0.25, 1.65);
+  spotTarget.position.set(0, -0.22, 1.55);
   cab.add(spotTarget);
   cabSpot.target = spotTarget;
   cab.add(cabSpot);
@@ -629,11 +655,15 @@ export function buildExcavatorModel(THREE) {
     anchorBucketLink.getWorldPosition(tmpB);
     pistonBucket.updateBetweenWorldPoints(tmpA, tmpB, stickPivot);
 
-    // Faro LED cabina (LUZ #7) y baliza superior
-    mats.headlight.emissiveIntensity = pose.lightOn ? 1.8 : 0;
-    mats.headlight.color.setHex(pose.lightOn ? P.headlightOn : P.headlightOff);
-    cabSpot.intensity = pose.lightOn ? 3.2 : 0;
-    beaconMat.emissiveIntensity = pose.lightOn || pose.soundPulseMs > 0 ? 1.6 : 0.35;
+    // Faro LED cabina (LUZ #7), resplandor interior, haz frontal y baliza superior
+    const lit = Boolean(pose.lightOn);
+    mats.headlight.emissiveIntensity = lit ? 3.8 : 0;
+    mats.headlight.color.setHex(lit ? P.headlightOn : P.headlightOff);
+    mats.glass.emissiveIntensity = lit ? 0.48 : 0;
+    cabInteriorLight.intensity = lit ? 2.4 : 0;
+    cabSpot.intensity = lit ? 15.0 : 0;
+    lightBeam.visible = lit;
+    beaconMat.emissiveIntensity = lit ? 2.6 : (pose.soundPulseMs > 0 ? 1.8 : 0.08);
 
     // Onda visual de bocina/sonido (SONIDO #8)
     if (pose.soundPulseMs > 0) {

@@ -8,11 +8,11 @@ import { ButtonsController } from './components/buttons.js';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
-import { CvView } from './components/cvView.js?v=20261207c';
-import { ImuView } from './components/imuView.js?v=20261207c';
-import { VoiceControl } from './components/voiceControl.js?v=20261207c';
-import { TwinView } from './components/twinView.js?v=20261207c';
-import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261207c';
+import { CvView } from './components/cvView.js?v=20261208a';
+import { ImuView } from './components/imuView.js?v=20261208a';
+import { VoiceControl } from './components/voiceControl.js?v=20261208a';
+import { TwinView } from './components/twinView.js?v=20261208a';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208a';
 
 class App {
   constructor() {
@@ -876,6 +876,35 @@ class App {
       if (this.hudDigitalCenter) {
         this.hudDigitalCenter.textContent = data.comando;
         this.hudDigitalCenter.className = 'digital-hud-value text-info';
+      }
+    });
+
+    // Sincronización en tiempo real de pasos DEMO emitidos por el servidor
+    wsManager.on('DEMO_MOVIMIENTO', (data) => {
+      const cmd = data?.comando || 'DEMO';
+      if (this.badgeOperacion) {
+        this.badgeOperacion.className = 'badge bg-warning text-dark';
+        this.badgeOperacion.textContent = `DEMO: ${cmd}`;
+      }
+      if (this.hudDigitalCenter) {
+        this.hudDigitalCenter.textContent = cmd;
+        this.hudDigitalCenter.className = 'digital-hud-value text-warning';
+      }
+    });
+
+    wsManager.on('DEMO_FIN', () => {
+      this.#updateDirectionDisplay('REPOSO (FIN DEMO)', 0);
+      if (this.badgeOperacion) {
+        this.badgeOperacion.className = 'badge bg-secondary';
+        this.badgeOperacion.textContent = 'DEMO FIN';
+      }
+    });
+
+    wsManager.on('DEMO_CANCELADA', () => {
+      this.#updateDirectionDisplay('REPOSO (DEMO CANCELADA)', 0);
+      if (this.badgeOperacion) {
+        this.badgeOperacion.className = 'badge bg-secondary';
+        this.badgeOperacion.textContent = 'CANCELADA';
       }
     });
 

@@ -54,8 +54,11 @@ test('ExcavatorKinematicsEngine aplica desplazamiento diferencial, orugas indepe
   assert.ok(high.stickPitchRad >= KINEMATIC_LIMITS.stickPitchMinRad);
   assert.ok(high.bucketPitchRad >= KINEMATIC_LIMITS.bucketPitchMinRad);
 
-  // Toggles discretos: LUZ y VELOCIDAD
+  // Toggles discretos: LUZ inicia encendida (como la excavadora física 970 TOP) y VELOCIDAD inicia normal
+  assert.equal(eng.getSnapshot().pose.lightOn, true);
   eng.applyDemoCommand('LUZ');
+  assert.equal(eng.getSnapshot().pose.lightOn, false);
+  eng.toggleLightLocalOnly();
   assert.equal(eng.getSnapshot().pose.lightOn, true);
   eng.applyDemoCommand('VELOCIDAD');
   assert.equal(eng.getSnapshot().pose.highSpeed, true);
@@ -199,9 +202,10 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
   assert.equal(eng.getSnapshot().motionRemainingMs, 0);
 
-  // 4. Toggle discreto LUZ local + eco WSS 50 ms después NO hace doble toggle
-  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2000);
+  // 4. Toggle discreto LUZ local (arranca ON -> apaga a OFF) + eco WSS 50 ms después NO hace doble toggle
   assert.equal(eng.getSnapshot().pose.lightOn, true);
+  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2000);
+  assert.equal(eng.getSnapshot().pose.lightOn, false);
 
   const echoLuz = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
     id_vehiculo: 1,
@@ -212,11 +216,70 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   }, 2050);
   assert.equal(echoLuz.applied, true);
   assert.equal(echoLuz.deduplicatedToggle, true);
-  assert.equal(eng.getSnapshot().pose.lightOn, true, 'El eco WSS no debe apagar la luz recién encendida');
+  assert.equal(eng.getSnapshot().pose.lightOn, false, 'El eco WSS no debe volver a encender la luz recién apagada');
 
-  // 5. Segundo toque intencional > 700 ms después sí apaga la luz
+  // 5. Segundo toque intencional > 700 ms después sí vuelve a encender la luz
   eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2900);
-  assert.equal(eng.getSnapshot().pose.lightOn, false);
+  assert.equal(eng.getSnapshot().pose.lightOn, true);
+});
+
+test('DEMO_AUTO (#13) no se congela con el eco WSS y DEMO RDS (DEMO_INICIO/DEMO_MOVIMIENTO) anima cada paso', () => {
+  const eng = new ExcavatorKinematicsEngine({ vehicleId: 1 });
+  eng.setWsConnected(true);
+
+  // Caso A: switch Demo (DEMO_AUTO #13) en Control + eco WSS 35 ms después
+  eng.applyLiveMirrorCommand({ comando: 'DEMO_AUTO', codigo: 13, origen: 'CONTROL_DEMO_AUTO', isLive: true }, 1000);
+  assert.equal(eng.getSnapshot().demoSequenceActive, true);
+  assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
+
+  const echoDemo = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'DEMO_AUTO',
+    codigo: 13,
+    origen: 'CONTROL_DEMO_AUTO',
+    timestamp: '2026-12-08T20:00:01.000Z'
+  }, 1035);
+  assert.equal(echoDemo.applied, true);
+  assert.equal(eng.getSnapshot().demoSequenceActive, true, 'El eco WSS de DEMO_AUTO nunca debe cancelar la secuencia');
+  assert.equal(eng.getSnapshot().activeCommand, 'AVANZAR');
+
+  // Avanza 1.3s en pasos de 50 ms -> debe pasar automáticamente al paso 2 (GIRAR_DERECHA) y desplazar Z
+  for (let i = 0; i < 26; i += 1) eng.step(0.05);
+  assert.ok(eng.getSnapshot().pose.z > 0.5, 'La excavadora debió moverse en paso 1 del DEMO_AUTO');
+  assert.equal(eng.getSnapshot().activeCommand, 'GIRAR_DERECHA');
+
+  // Caso B: DEMO de servidor RDS (DEMO_INICIO -> DEMO_MOVIMIENTO x2 -> DEMO_FIN)
+  eng.applyWssEvent('DEMO_INICIO', { id_vehiculo: 1, id_demo: 5, total_movimientos: 2 }, 3000);
+  assert.equal(eng.getSnapshot().demoSequenceActive, false);
+
+  const step1 = eng.applyWssEvent('DEMO_MOVIMIENTO', {
+    orden: 1,
+    id_comando: 10,
+    comando: 'CABINA_IZQUIERDA',
+    codigo: 10,
+    duracion_ms: 1500,
+    pausa_ms: 200,
+    timestamp: '2026-12-08T20:00:03.000Z'
+  }, 3050);
+  assert.equal(step1.applied, true);
+  assert.equal(eng.getSnapshot().activeCommand, 'CABINA_IZQUIERDA');
+  for (let i = 0; i < 10; i += 1) eng.step(0.05);
+  assert.ok(eng.getSnapshot().pose.cabinYawRad > 0.2, 'La cabina debió girar en DEMO_MOVIMIENTO');
+
+  // Paso 2 con el mismo comando y orden distinto no se descarta como duplicado
+  const step2 = eng.applyWssEvent('DEMO_MOVIMIENTO', {
+    orden: 2,
+    id_comando: 10,
+    comando: 'CABINA_IZQUIERDA',
+    codigo: 10,
+    duracion_ms: 1000,
+    pausa_ms: 0,
+    timestamp: '2026-12-08T20:00:03.000Z'
+  }, 3100);
+  assert.equal(step2.applied, true);
+
+  eng.applyWssEvent('DEMO_FIN', { id_vehiculo: 1, id_demo: 5 }, 5000);
+  assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
 });
 
 test('TwinView se instancia sin lanzar TypeError antes de init() cuando el motor emite estado inicial', async () => {
