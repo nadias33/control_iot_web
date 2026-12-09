@@ -169,6 +169,8 @@ export class ExcavatorKinematicsEngine {
     this.lastEventSignature = '';
     this.lastEventReceivedAtMs = 0;
     this.lastDiscreteToggle = { cmd: '', atMs: 0 };
+    // Cola 1-a-1 de ecos locales pendientes (hasta 6000 ms) para evitar doble toggle cuando RDS+WSS tarda > 700 ms
+    this.pendingMirrorEchoes = [];
 
     // La excavadora física 1/64 "970 TOP" enciende con su LED frontal y sonido encendidos por defecto
     this.initialLightOn = options.initialLightOn !== undefined ? Boolean(options.initialLightOn) : true;
@@ -237,6 +239,33 @@ export class ExcavatorKinematicsEngine {
     this.poseStatusLabel = `Sonido 3D ajustado manualmente (${this.pose.soundOn ? 'ENCENDIDO' : 'APAGADO'})`;
     this._emit();
     return this.pose.soundOn;
+  }
+
+  _prunePendingEchoes(nowMs) {
+    this.pendingMirrorEchoes = this.pendingMirrorEchoes.filter((e) => nowMs - e.atMs >= -500 && nowMs - e.atMs <= 6000);
+  }
+
+  _recordPendingEcho(cmd, origen, nowMs) {
+    this._prunePendingEchoes(nowMs);
+    this.pendingMirrorEchoes.push({
+      cmd,
+      origen: String(origen || '').slice(0, 30),
+      atMs: nowMs
+    });
+  }
+
+  _consumePendingEcho(cmd, origen, nowMs) {
+    this._prunePendingEchoes(nowMs);
+    const normOrigin = String(origen || '').slice(0, 30);
+    let idx = this.pendingMirrorEchoes.findIndex((e) => e.cmd === cmd && e.origen === normOrigin);
+    if (idx === -1) {
+      idx = this.pendingMirrorEchoes.findIndex((e) => e.cmd === cmd);
+    }
+    if (idx !== -1) {
+      this.pendingMirrorEchoes.splice(idx, 1);
+      return true;
+    }
+    return false;
   }
 
   _startDemoAutoSequence(originStr, label, nowMs = Date.now()) {
@@ -347,6 +376,9 @@ export class ExcavatorKinematicsEngine {
     }
 
     if (canonical === 'DEMO_AUTO') {
+      if (isLive) {
+        this._recordPendingEcho('DEMO_AUTO', originStr, nowMs);
+      }
       this._startDemoAutoSequence(
         originStr,
         isLive ? 'Sincronizado en vivo · Secuencia DEMO' : 'Vista espejo · Secuencia DEMO',
@@ -356,10 +388,14 @@ export class ExcavatorKinematicsEngine {
     }
 
     if (canonical === 'LUZ' || canonical === 'VELOCIDAD' || canonical === 'SONIDO') {
-      if (this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
+      // Antirrebote corto de 250 ms para evitar doble toque accidental del mismo botón (sin bloquear toques intencionales)
+      if (this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 250) {
         return { applied: false, reason: 'Toggle discreto deduplicado' };
       }
       this.lastDiscreteToggle = { cmd: canonical, atMs: nowMs };
+      if (isLive) {
+        this._recordPendingEcho(canonical, originStr, nowMs);
+      }
       this._activateCommand(canonical, originStr, durationMs);
       this.poseStatusLabel = isLive
         ? 'Sincronizado en vivo · Pose estimada'
@@ -459,9 +495,10 @@ export class ExcavatorKinematicsEngine {
       data.origen || payload.origen || (tipo === 'DEMO_MOVIMIENTO' ? `DEMO_PASO_${ordenTag || 1}` : `WSS_${tipo}`)
     );
 
-    // Si llega DEMO_AUTO (#13) por WSS: conserva la secuencia si ya inició localmente o la inicia en vivo
+    // Si llega DEMO_AUTO (#13) por WSS: consume el eco propio sin reiniciar/cortar la secuencia
     if (canonical === 'DEMO_AUTO') {
-      if (this.demoSequenceActive && Math.abs(nowMs - this.demoStartedAtMs) < 2500) {
+      const wasOwnEcho = this._consumePendingEcho('DEMO_AUTO', originStr, nowMs);
+      if (wasOwnEcho || (this.demoSequenceActive && Math.abs(nowMs - this.demoStartedAtMs) < 6000)) {
         this.activeOrigin = originStr;
         this.poseStatusLabel = 'Sincronizado WSS · Secuencia DEMO en curso';
         this._emit();
@@ -478,13 +515,17 @@ export class ExcavatorKinematicsEngine {
         ? this.motionRemainingMs
         : this.limits.defaultCommandDurationMs);
 
-    // Evita doble toggle en LUZ / VELOCIDAD / SONIDO cuando ya se reflejó localmente hace < 700 ms
+    // Evita doble toggle en LUZ / VELOCIDAD / SONIDO al consumir 1-a-1 el eco WSS de un botón pulsado localmente (hasta 6 s)
     if (canonical === 'LUZ' || canonical === 'VELOCIDAD' || canonical === 'SONIDO') {
-      if (tipo !== 'DEMO_MOVIMIENTO' && this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700) {
-        this.activeOrigin = originStr;
-        this.poseStatusLabel = 'Sincronizado WSS · Pose estimada';
-        this._emit();
-        return { applied: true, canonical, deduplicatedToggle: true };
+      if (tipo !== 'DEMO_MOVIMIENTO') {
+        const consumedEcho = this._consumePendingEcho(canonical, originStr, nowMs);
+        const recentLocal = this.lastDiscreteToggle.cmd === canonical && Math.abs(nowMs - this.lastDiscreteToggle.atMs) < 700;
+        if (consumedEcho || recentLocal) {
+          this.activeOrigin = originStr;
+          this.poseStatusLabel = 'Sincronizado WSS · Pose estimada';
+          this._emit();
+          return { applied: true, canonical, deduplicatedToggle: true };
+        }
       }
       this.lastDiscreteToggle = { cmd: canonical, atMs: nowMs };
     }

@@ -201,7 +201,7 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
   assert.equal(eng.getSnapshot().activeCommand, 'DETENER');
   assert.equal(eng.getSnapshot().motionRemainingMs, 0);
 
-  // 4. Toggle discreto LUZ local (arranca ON -> apaga a OFF) + eco WSS 50 ms después NO hace doble toggle
+  // 4. Toggle discreto LUZ local (arranca ON -> apaga a OFF) + eco WSS lento 1400 ms después NO hace doble toggle
   assert.equal(eng.getSnapshot().pose.lightOn, true);
   eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2000);
   assert.equal(eng.getSnapshot().pose.lightOn, false);
@@ -211,35 +211,55 @@ test('Espejo en vivo (Joysticks, CV, IMU, Voz) mueve de inmediato, respeta STOP 
     comando: 'LUZ',
     codigo: 7,
     origen: 'CONTROL_LUZ',
-    timestamp: '2026-12-07T12:00:02.000Z'
-  }, 2050);
+    timestamp: '2026-12-07T12:00:03.400Z'
+  }, 3400);
   assert.equal(echoLuz.applied, true);
   assert.equal(echoLuz.deduplicatedToggle, true);
-  assert.equal(eng.getSnapshot().pose.lightOn, false, 'El eco WSS no debe volver a encender la luz recién apagada');
+  assert.equal(eng.getSnapshot().pose.lightOn, false, 'Un eco WSS lento (1400 ms) no debe volver a poner verde la luz apagada');
 
-  // 5. Segundo toque intencional > 700 ms después sí vuelve a encender la luz
-  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 2900);
+  // 5. Segundo toque intencional sí vuelve a encender la luz y consume su propio eco sin invertir
+  eng.applyLiveMirrorCommand({ comando: 'LUZ', codigo: 7, origen: 'CONTROL_LUZ', isLive: true }, 4000);
+  assert.equal(eng.getSnapshot().pose.lightOn, true);
+  const echoLuz2 = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'LUZ',
+    codigo: 7,
+    origen: 'CONTROL_LUZ',
+    timestamp: '2026-12-07T12:00:05.200Z'
+  }, 5200);
+  assert.equal(echoLuz2.deduplicatedToggle, true);
   assert.equal(eng.getSnapshot().pose.lightOn, true);
 
-  // 6. Toggle discreto SONIDO (arranca ON igual que el carro físico -> apaga a OFF) + eco WSS deduplicado + ajuste local
+  // 6. Toggle discreto SONIDO (arranca ON -> apaga a OFF) + eco WSS lento 1600 ms después NO invierte
   assert.equal(eng.getSnapshot().pose.soundOn, true);
   eng.step(0.05);
   assert.ok(eng.getSnapshot().pose.soundWavePhase > 0, 'Con sonido ON las ondas deben animarse');
 
-  eng.applyLiveMirrorCommand({ comando: 'SONIDO', codigo: 8, origen: 'CONTROL_SONIDO', isLive: true }, 3000);
+  eng.applyLiveMirrorCommand({ comando: 'SONIDO', codigo: 8, origen: 'CONTROL_SONIDO', isLive: true }, 6000);
   assert.equal(eng.getSnapshot().pose.soundOn, false);
   const echoSon = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
     id_vehiculo: 1,
     comando: 'SONIDO',
     codigo: 8,
     origen: 'CONTROL_SONIDO',
-    timestamp: '2026-12-08T20:10:00.000Z'
-  }, 3045);
+    timestamp: '2026-12-08T20:10:01.600Z'
+  }, 7600);
   assert.equal(echoSon.deduplicatedToggle, true);
-  assert.equal(eng.getSnapshot().pose.soundOn, false, 'El eco WSS no debe volver a encender el sonido recién apagado');
+  assert.equal(eng.getSnapshot().pose.soundOn, false, 'Un eco WSS lento (1600 ms) no debe volver a poner verde el sonido apagado');
+
+  // Evento externo real de otro dispositivo (sin toque local pendiente) SÍ sincroniza
+  const extSon = eng.applyWssEvent('MOVIMIENTO_INDIVIDUAL', {
+    id_vehiculo: 1,
+    comando: 'SONIDO',
+    codigo: 8,
+    origen: 'OTRO_CONTROL',
+    timestamp: '2026-12-08T20:10:05.000Z'
+  }, 11000);
+  assert.equal(extSon.deduplicatedToggle, undefined);
+  assert.equal(eng.getSnapshot().pose.soundOn, true);
 
   eng.toggleSoundLocalOnly();
-  assert.equal(eng.getSnapshot().pose.soundOn, true);
+  assert.equal(eng.getSnapshot().pose.soundOn, false);
 });
 
 test('DEMO_AUTO (#13) no se congela con el eco WSS y DEMO RDS (DEMO_INICIO/DEMO_MOVIMIENTO) anima cada paso', () => {

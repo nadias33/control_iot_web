@@ -37,7 +37,9 @@ export class ButtonsController {
       const nombre = btn.dataset.nombre || btn.dataset.cmdKey || 'COMANDO';
       if (!codigo || Number.isNaN(codigo)) return;
 
-      if (btn.classList.contains('fn-switch')) {
+      const cmdKey = String(btn.dataset.cmdKey || '').toUpperCase();
+      const managedByTwin = ['LUZ', 'SONIDO', 'VELOCIDAD', 'DEMO_AUTO'].includes(cmdKey);
+      if (btn.classList.contains('fn-switch') && !managedByTwin) {
         btn.classList.toggle('is-on');
       }
 
