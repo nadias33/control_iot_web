@@ -1,18 +1,18 @@
-import { CONFIG } from './config.js?v=20261208d';
+import { CONFIG } from './config.js';
 import { api } from './api/client.js';
 import { authStore } from './api/authStore.js';
 import { wsManager } from './websocket/wsManager.js';
 import { StatusPanel } from './components/statusPanel.js';
 import { Joystick } from './components/joystick.js';
-import { ButtonsController } from './components/buttons.js?v=20261208d';
+import { ButtonsController } from './components/buttons.js?v=20261208e';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
-import { CvView } from './components/cvView.js?v=20261208d';
-import { ImuView } from './components/imuView.js?v=20261208d';
-import { VoiceControl } from './components/voiceControl.js?v=20261208d';
-import { TwinView } from './components/twinView.js?v=20261208d';
-import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208d';
+import { CvView } from './components/cvView.js?v=20261208e';
+import { ImuView } from './components/imuView.js?v=20261208e';
+import { VoiceControl } from './components/voiceControl.js?v=20261208e';
+import { TwinView } from './components/twinView.js?v=20261208e';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208e';
 
 class App {
   constructor() {

@@ -1,10 +1,10 @@
-import { CONFIG } from '../config.js?v=20261208c';
+import { CONFIG } from '../config.js';
 import { api } from '../api/client.js';
 import { wsManager } from '../websocket/wsManager.js';
-import { OrientationEngine } from '../imu/orientation-engine.js?v=20261208c';
-import { ShakeEngine, projectWorldVerticalAccel } from '../imu/shake-engine.js?v=20261208c';
-import { SensorManager } from '../imu/sensor-manager.js?v=20261208c';
-import { ImuCommandController } from '../imu/command-controller.js?v=20261208c';
+import { OrientationEngine } from '../imu/orientation-engine.js?v=20261208e';
+import { ShakeEngine, projectWorldVerticalAccel } from '../imu/shake-engine.js?v=20261208e';
+import { SensorManager } from '../imu/sensor-manager.js?v=20261208e';
+import { ImuCommandController } from '../imu/command-controller.js?v=20261208e';
 
 /**
  * Vista integrada de Sensores Inerciales IMU (Práctica 5.2) dentro de RC CONTROLLER.
