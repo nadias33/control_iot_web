@@ -1,10 +1,10 @@
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=20261208c';
 import { api } from '../api/client.js';
 import { wsManager } from '../websocket/wsManager.js';
-import { OrientationEngine } from '../imu/orientation-engine.js';
-import { ShakeEngine, projectWorldVerticalAccel } from '../imu/shake-engine.js';
-import { SensorManager } from '../imu/sensor-manager.js';
-import { ImuCommandController } from '../imu/command-controller.js';
+import { OrientationEngine } from '../imu/orientation-engine.js?v=20261208c';
+import { ShakeEngine, projectWorldVerticalAccel } from '../imu/shake-engine.js?v=20261208c';
+import { SensorManager } from '../imu/sensor-manager.js?v=20261208c';
+import { ImuCommandController } from '../imu/command-controller.js?v=20261208c';
 
 /**
  * Vista integrada de Sensores Inerciales IMU (Práctica 5.2) dentro de RC CONTROLLER.
@@ -28,31 +28,31 @@ export class ImuView {
     this.onMotionPreview = onMotionPreview;
 
     const imuCfg = CONFIG.IMU || {};
-    this.calibTargetSamples = imuCfg.CALIB_SAMPLES ?? 10;
-    this.calibSettleMs = imuCfg.CALIB_SETTLE_MS ?? 220;
+    this.calibTargetSamples = imuCfg.CALIB_SAMPLES ?? 5;
+    this.calibSettleMs = imuCfg.CALIB_SETTLE_MS ?? 120;
 
     this.orientationEngine = new OrientationEngine({
-      tracksDeadzoneDeg: imuCfg.TRACKS_DEADZONE_DEG ?? 18,
-      tracksThresholdDeg: imuCfg.TRACKS_THRESHOLD_DEG ?? 32,
-      tracksHysteresisDeg: imuCfg.TRACKS_HYSTERESIS_DEG ?? 6,
-      cabinDeadzoneDeg: imuCfg.CABIN_DEADZONE_DEG ?? 24,
-      cabinThresholdDeg: imuCfg.CABIN_THRESHOLD_DEG ?? 42,
-      cabinHysteresisDeg: imuCfg.CABIN_HYSTERESIS_DEG ?? 8,
-      emaAlpha: imuCfg.EMA_ALPHA ?? 0.18
+      tracksDeadzoneDeg: imuCfg.TRACKS_DEADZONE_DEG ?? 12,
+      tracksThresholdDeg: imuCfg.TRACKS_THRESHOLD_DEG ?? 22,
+      tracksHysteresisDeg: imuCfg.TRACKS_HYSTERESIS_DEG ?? 5,
+      cabinDeadzoneDeg: imuCfg.CABIN_DEADZONE_DEG ?? 22,
+      cabinThresholdDeg: imuCfg.CABIN_THRESHOLD_DEG ?? 40,
+      cabinHysteresisDeg: imuCfg.CABIN_HYSTERESIS_DEG ?? 7,
+      emaAlpha: imuCfg.EMA_ALPHA ?? 0.35
     });
 
     this.shakeEngine = new ShakeEngine({
-      thresholdMs2: imuCfg.SHAKE_THRESHOLD_MS2 ?? 9.0,
-      brakeRatio: imuCfg.SHAKE_BRAKE_RATIO ?? 0.5,
-      minWindowMs: imuCfg.SHAKE_MIN_WINDOW_MS ?? 100,
-      maxWindowMs: imuCfg.SHAKE_MAX_WINDOW_MS ?? 320,
-      lockoutMs: imuCfg.SHAKE_LOCKOUT_MS ?? 1100
+      thresholdMs2: imuCfg.SHAKE_THRESHOLD_MS2 ?? 7.5,
+      brakeRatio: imuCfg.SHAKE_BRAKE_RATIO ?? 0.45,
+      minWindowMs: imuCfg.SHAKE_MIN_WINDOW_MS ?? 90,
+      maxWindowMs: imuCfg.SHAKE_MAX_WINDOW_MS ?? 360,
+      lockoutMs: imuCfg.SHAKE_LOCKOUT_MS ?? 900
     });
 
     this.controller = new ImuCommandController({
-      stabilityMs: imuCfg.STABILITY_MS ?? 420,
+      stabilityMs: imuCfg.STABILITY_MS ?? 220,
       shakePulseMs: imuCfg.SHAKE_PULSE_MS ?? 600,
-      minDispatchIntervalMs: 350,
+      minDispatchIntervalMs: 150,
       fallbackCatalog: CONFIG.COMANDOS,
       onDispatch: (packet) => this.#handleDispatch(packet),
       onStateChange: (state) => this.#renderControllerState(state),
@@ -60,7 +60,7 @@ export class ImuView {
     });
 
     this.sensors = new SensorManager({
-      staleTimeoutMs: imuCfg.SENSOR_STALE_MS ?? 1200,
+      staleTimeoutMs: imuCfg.SENSOR_STALE_MS ?? 4000,
       gravityLpfAlpha: imuCfg.GRAVITY_LPF_ALPHA ?? 0.85,
       onOrientation: (sample) => this.#onOrientationSample(sample),
       onMotion: (sample) => this.#onMotionSample(sample),
@@ -202,7 +202,8 @@ export class ImuView {
       }
     });
 
-    // Switch de armado ergonómico (exige calibración y postura neutral para encender)
+    // Switch de armado ergonómico: si el teléfono ya envía lecturas, recentra automáticamente tu postura actual
+    // para que el switch nunca rebote si te moviste un poco al tocar la pantalla.
     this.els.chkArmed?.addEventListener('change', (e) => {
       const wantsArm = Boolean(e.target.checked);
       if (!wantsArm) {
@@ -210,18 +211,36 @@ export class ImuView {
         this.onMotionPreview?.({ comando: 'DETENER', codigo: 9, origen: 'IMU_DESARMADO', isLive: false });
         return;
       }
+      if ((this.sensors.active || this.simulatorRunning) && this.latestRawOrientation) {
+        const needsRecenter =
+          !this.controller.getState().calibrated ||
+          !this.latestOrientationEval ||
+          !this.latestOrientationEval.isNeutral;
+        if (needsRecenter) {
+          const calRes = this.orientationEngine.calibrateFromSamples([this.latestRawOrientation]);
+          if (calRes.ok) {
+            this.calibCapture = { active: false, settleUntilMs: 0, samples: [] };
+            this.controller.setCalibrated(true);
+            this.shakeEngine.reset();
+            this.latestOrientationEval = this.orientationEngine.evaluate(this.latestRawOrientation);
+          }
+        }
+      }
       const isNeutral = Boolean(this.latestOrientationEval && this.latestOrientationEval.isNeutral);
       const res = this.controller.setHoldActive(true, { isNeutral });
       if (!res.armed) {
         e.target.checked = false;
         this.#showGuardAlert(
-          res.reason === 'Falta calibrar posición neutral'
-            ? 'Primero activa los sensores y pulsa "Calibrar" manteniendo quieto el teléfono.'
-            : (res.reason || 'Coloca el teléfono en posición NEUTRAL antes de armar.'),
+          !this.sensors.active && !this.simulatorRunning
+            ? 'Primero pulsa "Activar sensores" arriba y espera medio segundo.'
+            : (res.reason || 'Aún no llegan lecturas del giroscopio. Abre en Chrome/Safari HTTPS o usa el Simulador.'),
           'warning'
         );
       } else {
-        this.#hideGuardAlert();
+        this.#showGuardAlert(
+          '¡Giroscopio armado! Inclina adelante/atrás o izquierda/derecha para mover el carrito y el 3D.',
+          'success'
+        );
       }
     });
 
@@ -291,8 +310,8 @@ export class ImuView {
   #bindBackendListeners() {
     const syncConnectivity = (apiOk, wsOnline) => {
       this.controller.setConnectivity({ apiReachable: apiOk, wsConnected: wsOnline });
-      // Cuando API+WSS están listos y el simulador está apagado, preselecciona Envío Real (sigue DESARMADO por seguridad)
-      if (apiOk && wsOnline && !this.simulatorRunning && !this.userChoseLocal && this.controller.getState().mode === 'SIMULATION') {
+      // Cuando WSS o API están listos y el simulador está apagado, preselecciona Envío Real (sigue DESARMADO por seguridad)
+      if ((apiOk || wsOnline) && !this.simulatorRunning && !this.userChoseLocal && this.controller.getState().mode === 'SIMULATION') {
         this.controller.setMode('LIVE');
       }
     };
@@ -379,7 +398,13 @@ export class ImuView {
     const res = await this.sensors.requestPermissionsAndStart();
     if (res.ok) {
       this.controller.setSensorHealthy(true);
-      this.#showGuardAlert('Sensores activos. Sostén el teléfono en postura cómoda y pulsa "Calibrar".', 'info');
+      // Auto-calibra automáticamente con las primeras 5 muestras para facilitar el uso en celular
+      this.calibCapture = {
+        active: true,
+        settleUntilMs: performance.now() + this.calibSettleMs,
+        samples: []
+      };
+      this.#showGuardAlert('Sensores activos. Sostén el teléfono quieto un instante (auto-calibrando)...', 'info');
     } else {
       this.controller.setSensorHealthy(false, res.message);
       this.#showGuardAlert(res.message, 'warning');
@@ -499,6 +524,10 @@ export class ImuView {
       this.els.simControlsBox?.classList.remove('d-none');
       this.#renderSimLabels();
       this.#emitSimulatedFrame();
+      if (!this.controller.getState().calibrated && this.latestRawOrientation) {
+        const calRes = this.orientationEngine.calibrateFromSamples([this.latestRawOrientation]);
+        if (calRes.ok) this.#finishCalibration(calRes);
+      }
       this.simTickTimer = window.setInterval(() => this.#emitSimulatedFrame(), 80);
     } else {
       this.els.simControlsBox?.classList.add('d-none');
@@ -627,10 +656,10 @@ export class ImuView {
   }
 
   #applyThresholdControls() {
-    const tracksDz = Number(this.els.rngTracksDz?.value || 18);
-    const tracksTh = Math.max(tracksDz + 4, Number(this.els.rngTracksTh?.value || 32));
-    const cabinDz = Number(this.els.rngCabinDz?.value || 24);
-    const cabinTh = Math.max(cabinDz + 5, Number(this.els.rngCabinTh?.value || 42));
+    const tracksDz = Number(this.els.rngTracksDz?.value || 12);
+    const tracksTh = Math.max(tracksDz + 4, Number(this.els.rngTracksTh?.value || 22));
+    const cabinDz = Number(this.els.rngCabinDz?.value || 22);
+    const cabinTh = Math.max(cabinDz + 5, Number(this.els.rngCabinTh?.value || 40));
 
     this.orientationEngine.updateOptions({
       tracksDeadzoneDeg: tracksDz,
@@ -642,12 +671,12 @@ export class ImuView {
       invertAlpha: Boolean(this.els.chkInvertAlpha?.checked)
     });
     this.shakeEngine.updateOptions({
-      thresholdMs2: Number(this.els.rngShakeTh?.value || 9.0),
-      maxWindowMs: Number(this.els.rngShakeWin?.value || 320),
-      lockoutMs: Number(this.els.rngShakeLock?.value || 1100)
+      thresholdMs2: Number(this.els.rngShakeTh?.value || 7.5),
+      maxWindowMs: Number(this.els.rngShakeWin?.value || 360),
+      lockoutMs: Number(this.els.rngShakeLock?.value || 900)
     });
     this.controller.updateTimings({
-      stabilityMs: Number(this.els.rngStability?.value || 420),
+      stabilityMs: Number(this.els.rngStability?.value || 220),
       shakePulseMs: Number(this.els.rngShakePulse?.value || 600)
     });
 
@@ -738,15 +767,16 @@ export class ImuView {
         : (state.armed ? 'badge bg-info text-dark' : 'badge bg-secondary');
     }
 
+    const hasChannel = Boolean(state.apiReachable || state.wsConnected);
     this.els.btnModeSim?.classList.toggle('active', !isLive);
     this.els.btnModeLive?.classList.toggle('active', isLive);
     if (this.els.btnModeLive) {
-      this.els.btnModeLive.disabled = state.simulatorActive || !state.apiReachable || !state.wsConnected;
+      this.els.btnModeLive.disabled = state.simulatorActive || !hasChannel;
     }
 
     if (this.els.chkArmed) {
       this.els.chkArmed.checked = Boolean(state.armed);
-      this.els.chkArmed.disabled = isLive && (!state.apiReachable || !state.wsConnected);
+      this.els.chkArmed.disabled = isLive && !hasChannel;
     }
   }
 

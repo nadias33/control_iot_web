@@ -280,7 +280,13 @@ export class OrientationEngine {
 
         const betaActive = Math.abs(rel.beta) >= (this.activeAxis === 'tracks_beta' ? betaExit : betaEnter);
         const gammaActive = Math.abs(rel.gamma) >= (this.activeAxis === 'tracks_gamma' ? gammaExit : gammaEnter);
-        const alphaActive = Math.abs(rel.alpha) >= (this.activeAxis === 'cabin_alpha' ? alphaExit : alphaEnter);
+        let alphaActive = Math.abs(rel.alpha) >= (this.activeAxis === 'cabin_alpha' ? alphaExit : alphaEnter);
+
+        // Compensación anti-gimbal lock: al sostener el celular inclinado (|beta| > 55°), inclinar izq/der
+        // hace saltar alpha matemáticamente aunque el usuario no rote su cuerpo; evita falsos CONFLICTO_EJES.
+        if (alphaActive && (betaActive || gammaActive) && Math.abs(rawSample.beta) > 55 && this.activeAxis !== 'cabin_alpha') {
+            alphaActive = false;
+        }
 
         const isNeutral =
             Math.abs(rel.beta) <= tracksDeadzoneDeg &&

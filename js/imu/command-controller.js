@@ -186,7 +186,7 @@ export class ImuCommandController {
     }
 
     hasLiveChannel() {
-        return this.apiReachable;
+        return this.apiReachable || this.wsConnected;
     }
 
     setMode(nextMode) {
@@ -196,10 +196,10 @@ export class ImuCommandController {
             this._emitState();
             return { ok: false, reason: 'Simulador activo: solo modo local permitido' };
         }
-        if (normalized === 'LIVE' && !this.apiReachable) {
-            this.onLog('warn', '[SEGURIDAD] No hay conexión REST verificada para activar Envío Real.');
+        if (normalized === 'LIVE' && !this.hasLiveChannel()) {
+            this.onLog('warn', '[SEGURIDAD] No hay conexión WSS ni REST verificada para activar Envío Real.');
             this._emitState();
-            return { ok: false, reason: 'API REST no verificada' };
+            return { ok: false, reason: 'Sin conexión WSS ni API REST verificada' };
         }
 
         if (this.mode !== normalized) {
@@ -253,7 +253,7 @@ export class ImuCommandController {
             this._emitState();
             return { armed: false, reason: 'Requiere postura neutral para armar' };
         }
-        if (this.mode === 'LIVE' && (this.simulatorActive || !this.apiReachable)) {
+        if (this.mode === 'LIVE' && (this.simulatorActive || !this.hasLiveChannel())) {
             this.holdActive = false;
             this.onLog('error', '[SEGURIDAD] Canal real no disponible o simulador activo.');
             this._emitState();
@@ -415,8 +415,10 @@ export class ImuCommandController {
         }
 
         if (nowMs - this.pendingSinceMs >= this.stabilityMs) {
-            this.pendingCandidate = null;
-            this._emitCommand(candidate, orientationEval.gesture, orientationEval.reason || 'Gesto estable', nowMs);
+            const dispatched = this._emitCommand(candidate, orientationEval.gesture, orientationEval.reason || 'Gesto estable', nowMs);
+            if (dispatched) {
+                this.pendingCandidate = null;
+            }
         }
 
         this._emitState();
@@ -454,11 +456,17 @@ export class ImuCommandController {
         }
 
         const isSameCmd = this.activeCommand === canonicalName;
+        const isStopCmd = canonicalName === 'DETENER';
         const tooSoon = nowMs - this.lastDispatchTimeMs < this.minDispatchIntervalMs;
 
-        if (!forceDispatch && !forceIfLive && (isSameCmd || tooSoon)) {
-            this.activeCommand = canonicalName;
-            return null;
+        if (!forceDispatch && !forceIfLive) {
+            if (isSameCmd) {
+                return null;
+            }
+            // DETENER nunca se retrasa por ventana mínima; otros comandos esperan sin corromper activeCommand
+            if (tooSoon && !isStopCmd) {
+                return null;
+            }
         }
         if (forceIfLive && this.mode !== 'LIVE' && isSameCmd) {
             return null;

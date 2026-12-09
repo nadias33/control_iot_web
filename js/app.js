@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=20261208c';
 import { api } from './api/client.js';
 import { authStore } from './api/authStore.js';
 import { wsManager } from './websocket/wsManager.js';
@@ -8,11 +8,11 @@ import { ButtonsController } from './components/buttons.js';
 import { DemoControl } from './components/demoControl.js';
 import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
-import { CvView } from './components/cvView.js?v=20261208b';
-import { ImuView } from './components/imuView.js?v=20261208b';
-import { VoiceControl } from './components/voiceControl.js?v=20261208b';
-import { TwinView } from './components/twinView.js?v=20261208b';
-import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208b';
+import { CvView } from './components/cvView.js?v=20261208c';
+import { ImuView } from './components/imuView.js?v=20261208c';
+import { VoiceControl } from './components/voiceControl.js?v=20261208c';
+import { TwinView } from './components/twinView.js?v=20261208c';
+import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208c';
 
 class App {
   constructor() {
@@ -799,6 +799,26 @@ class App {
 
     try {
       this.log(`[${sourceLabel}] Enviando ${nombre} (#${id_comando}) -> ${origen}`);
+
+      // Prioriza WebSocket Seguro (baja latencia igual que Joysticks) y usa REST como respaldo
+      let enviadoPorWs = false;
+      if (wsManager.isConnected) {
+        enviadoPorWs = wsManager.send({
+          tipo: 'MOVIMIENTO_INDIVIDUAL',
+          id_comando: Number(id_comando),
+          origen
+        });
+      }
+
+      if (enviadoPorWs) {
+        this.log(`[${sourceLabel} WSS TX] ${nombre} transmitido en vivo`);
+        if (this.badgeOperacion) {
+          this.badgeOperacion.className = 'badge bg-success';
+          this.badgeOperacion.textContent = nombre;
+        }
+        return { resultado: 'OK', via: 'WSS', evento: { comando: nombre } };
+      }
+
       const resp = (authStore.getGuestToken() && !authStore.getToken())
         ? await api.postInvitadoMovimiento(id_comando, origen)
         : await api.postMovimiento(id_comando, origen);

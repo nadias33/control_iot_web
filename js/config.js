@@ -64,26 +64,26 @@ export const CONFIG = {
   },
 
   // Configuración del laboratorio integrado de Sensores Inerciales (IMU - Práctica 5.2)
-  // Valores calibrados para evitar disparos bruscos en teléfono real (ajustables en UI)
+  // Valores calibrados y cómodos para teléfono real (ajustables en UI)
   IMU: {
-    TRACKS_DEADZONE_DEG: 18,
-    TRACKS_THRESHOLD_DEG: 32,
-    TRACKS_HYSTERESIS_DEG: 6,
-    CABIN_DEADZONE_DEG: 24,
-    CABIN_THRESHOLD_DEG: 42,
-    CABIN_HYSTERESIS_DEG: 8,
-    STABILITY_MS: 420,
-    SENSOR_STALE_MS: 1200,
-    EMA_ALPHA: 0.18,
+    TRACKS_DEADZONE_DEG: 12,
+    TRACKS_THRESHOLD_DEG: 22,
+    TRACKS_HYSTERESIS_DEG: 5,
+    CABIN_DEADZONE_DEG: 22,
+    CABIN_THRESHOLD_DEG: 40,
+    CABIN_HYSTERESIS_DEG: 7,
+    STABILITY_MS: 220,
+    SENSOR_STALE_MS: 4000,
+    EMA_ALPHA: 0.35,
     GRAVITY_LPF_ALPHA: 0.85,
-    SHAKE_THRESHOLD_MS2: 9.0,
-    SHAKE_BRAKE_RATIO: 0.5,
-    SHAKE_MIN_WINDOW_MS: 100,
-    SHAKE_MAX_WINDOW_MS: 320,
-    SHAKE_LOCKOUT_MS: 1100,
+    SHAKE_THRESHOLD_MS2: 7.5,
+    SHAKE_BRAKE_RATIO: 0.45,
+    SHAKE_MIN_WINDOW_MS: 90,
+    SHAKE_MAX_WINDOW_MS: 360,
+    SHAKE_LOCKOUT_MS: 900,
     SHAKE_PULSE_MS: 600,
-    CALIB_SAMPLES: 10,
-    CALIB_SETTLE_MS: 220,
+    CALIB_SAMPLES: 5,
+    CALIB_SETTLE_MS: 120,
     MAX_CONSOLE_LINES: 80
   },
 

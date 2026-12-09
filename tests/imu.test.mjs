@@ -131,3 +131,55 @@ test('ImuCommandController exige calibración + neutral, estabilidad 420 ms y bl
   assert.equal(buildCatalogMap(MOCK_CATALOG).CABINA_IZQUIERDA.id_comando, 21);
   assert.ok(dispatches.some((d) => d.nombre === 'AVANZAR'));
 });
+
+test('IMU no traga comandos durante minDispatchIntervalMs, prioriza DETENER y compensa gimbal lock vertical', () => {
+  const dispatches = [];
+  const controller = new ImuCommandController({
+    stabilityMs: 150,
+    minDispatchIntervalMs: 300,
+    fallbackCatalog: CONFIG.COMANDOS,
+    onDispatch: (d) => dispatches.push(d)
+  });
+  controller.setCatalog(MOCK_CATALOG);
+  controller.setConnectivity({ apiReachable: false, wsConnected: true });
+  assert.equal(controller.setMode('LIVE').ok, true, 'Debe permitir LIVE cuando WSS está en línea');
+  controller.setSensorHealthy(true);
+  controller.setCalibrated(true);
+
+  const ori = new OrientationEngine({
+    emaAlpha: 1,
+    tracksDeadzoneDeg: 12,
+    tracksThresholdDeg: 22,
+    cabinDeadzoneDeg: 22,
+    cabinThresholdDeg: 40
+  });
+  // Celular sostenido en mano a 65° de inclinación natural (upright)
+  ori.calibrate({ alpha: 100, beta: 65, gamma: 0, screenAngle: 0 });
+  const neutral = ori.evaluate({ alpha: 100, beta: 65, gamma: 0, screenAngle: 0 });
+  assert.equal(controller.setHoldActive(true, { isNeutral: neutral.isNeutral, nowMs: 100 }).armed, true);
+
+  const idleShake = { suspendedOrientation: false, triggered: false };
+
+  // Inclinación derecha con salto de alpha (+50° por gimbal lock a beta=65°) NO dispara CONFLICTO_EJES
+  const rightTilt = ori.evaluate({ alpha: 150, beta: 65, gamma: 26, screenAngle: 0 });
+  assert.equal(rightTilt.conflict, false);
+  assert.equal(rightTilt.targetCommand, 'GIRAR_DERECHA');
+
+  // Sostiene 160 ms -> despacha GIRAR_DERECHA en t=560
+  controller.processSensors({ orientationEval: rightTilt, shakeEval: idleShake }, 400);
+  controller.processSensors({ orientationEval: rightTilt, shakeEval: idleShake }, 560);
+  assert.equal(controller.getState().activeCommand, 'GIRAR_DERECHA');
+
+  // Regresa a neutral solo 80 ms después (< 300 ms minDispatchIntervalMs): DETENER SIEMPRE debe enviarse
+  controller.processSensors({ orientationEval: neutral, shakeEval: idleShake }, 640);
+  assert.equal(controller.getState().activeCommand, 'DETENER');
+  assert.equal(dispatches[dispatches.length - 1].canonicalName, 'DETENER');
+
+  // Vuelve a inclinar 180 ms después (t=820 < 640+300=940): espera SIN corromper activeCommand y SÍ despacha en t=960
+  controller.processSensors({ orientationEval: rightTilt, shakeEval: idleShake }, 660);
+  controller.processSensors({ orientationEval: rightTilt, shakeEval: idleShake }, 820);
+  assert.equal(controller.getState().activeCommand, 'DETENER', 'Mientras espera intervalo mínimo no debe marcar activo');
+  controller.processSensors({ orientationEval: rightTilt, shakeEval: idleShake }, 960);
+  assert.equal(controller.getState().activeCommand, 'GIRAR_DERECHA', 'Al cumplirse el intervalo debe despachar');
+  assert.equal(dispatches.filter((d) => d.canonicalName === 'GIRAR_DERECHA').length, 2);
+});

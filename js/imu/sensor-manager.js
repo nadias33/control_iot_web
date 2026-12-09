@@ -30,6 +30,8 @@ export class SensorManager {
 
         this.active = false;
         this.staleReported = false;
+        this.hasReceivedValidOrientation = false;
+        this.nullOrientationCount = 0;
         this.lastOrientationMs = 0;
         this.lastMotionMs = 0;
         this.lastOrientationSample = null;
@@ -118,12 +120,15 @@ export class SensorManager {
 
         this.active = true;
         this.staleReported = false;
+        this.hasReceivedValidOrientation = false;
+        this.nullOrientationCount = 0;
         this.gravity = { initialized: false, x: 0, y: 0, z: 0 };
         const now = performance.now();
         this.lastOrientationMs = now;
         this.lastMotionMs = now;
 
         window.addEventListener('deviceorientation', this._boundOrientation, { passive: true });
+        window.addEventListener('deviceorientationabsolute', this._boundOrientation, { passive: true });
         window.addEventListener('devicemotion', this._boundMotion, { passive: true });
         if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
             window.screen.orientation.addEventListener('change', this._boundScreenChange);
@@ -138,6 +143,7 @@ export class SensorManager {
     stop() {
         if (typeof window !== 'undefined') {
             window.removeEventListener('deviceorientation', this._boundOrientation);
+            window.removeEventListener('deviceorientationabsolute', this._boundOrientation);
             window.removeEventListener('devicemotion', this._boundMotion);
             if (window.screen && window.screen.orientation && window.screen.orientation.removeEventListener) {
                 window.screen.orientation.removeEventListener('change', this._boundScreenChange);
@@ -156,19 +162,25 @@ export class SensorManager {
     _handleOrientation(event) {
         if (!this.active) return;
         const nowMs = performance.now();
-        const alpha = event.alpha;
         const beta = event.beta;
         const gamma = event.gamma;
+        const hasAlpha = event.alpha !== null && Number.isFinite(event.alpha);
+        const alpha = hasAlpha ? event.alpha : 0;
 
-        if (alpha === null || beta === null || gamma === null ||
-            !Number.isFinite(alpha) || !Number.isFinite(beta) || !Number.isFinite(gamma)) {
-            this.onError({
-                code: 'NULL_ORIENTATION',
-                message: 'El dispositivo emitió deviceorientation con valores null (sin giroscopio/magnetómetro o permiso incompleto).',
-            });
+        // Muchos teléfonos Android emiten alpha=null si no tienen brújula o disparan 1-2 eventos iniciales vacíos
+        if (beta === null || gamma === null || !Number.isFinite(beta) || !Number.isFinite(gamma)) {
+            this.nullOrientationCount += 1;
+            if (!this.hasReceivedValidOrientation && this.nullOrientationCount >= 5) {
+                this.onError({
+                    code: 'NULL_ORIENTATION',
+                    message: 'El dispositivo emitió deviceorientation vacío (verifica permisos de sensores en tu navegador).',
+                });
+            }
             return;
         }
 
+        this.hasReceivedValidOrientation = true;
+        this.nullOrientationCount = 0;
         this.lastOrientationMs = nowMs;
         this.staleReported = false;
 
@@ -176,6 +188,7 @@ export class SensorManager {
             alpha,
             beta,
             gamma,
+            hasAlpha,
             absolute: Boolean(event.absolute),
             screenAngle: this.getScreenOrientationAngle(),
             nowMs,
@@ -215,10 +228,7 @@ export class SensorManager {
             ay = withG.y - this.gravity.y;
             az = withG.z - this.gravity.z;
         } else {
-            this.onError({
-                code: 'NULL_MOTION',
-                message: 'El dispositivo emitió devicemotion sin datos numéricos de aceleración.',
-            });
+            // Ignora frames vacíos de devicemotion sin desarmar la orientación (común al iniciar Chrome en Android)
             return;
         }
 
