@@ -1246,6 +1246,19 @@ select:focus-visible {
   font-size: 0.62rem;
 }
 
+.voice-confirm-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 0.64rem;
+}
+
 .voice-alexa-input-row {
   display: flex;
   align-items: center;
@@ -1431,8 +1444,8 @@ select:focus-visible {
 
   .voice-alexa-options {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
     font-size: 0.58rem;
   }
 

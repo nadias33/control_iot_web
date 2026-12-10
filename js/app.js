@@ -10,7 +10,7 @@ import { MonitoringView } from './components/monitoringView.js';
 import { AdminView } from './components/adminView.js';
 import { CvView } from './components/cvView.js?v=20261208e';
 import { ImuView } from './components/imuView.js?v=20261208e';
-import { VoiceControl } from './components/voiceControl.js?v=20261208e';
+import { VoiceControl } from './components/voiceControl.js?v=20261210a';
 import { TwinView } from './components/twinView.js?v=20261208e';
 import { INPUT_MODALITIES, InputModalityArbiter } from './twin/input-arbiter.js?v=20261208e';
 

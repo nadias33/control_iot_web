@@ -1,6 +1,13 @@
-import { WAKE_WORD_NAME, buildVoiceCatalogMap, detectWakeWord, parseVoiceCommand } from '../voice/voice-parser.js';
+import {
+  WAKE_WORD_NAME,
+  buildVoiceCatalogMap,
+  detectWakeWord,
+  parseVoiceCommand,
+  parseVoiceConfirmation
+} from '../voice/voice-parser.js?v=20261210a';
 
 const AWAKE_WINDOW_MS = 10000;
+const CONFIRM_TIMEOUT_MS = 12000;
 
 /**
  * Bocina Inteligente con palabra clave "Mickey" (estilo Alexa) integrada en Control.
@@ -21,6 +28,7 @@ export class VoiceControl {
     this.listening = false;
     this.wantContinuous = true;
     this.requireWakeWord = true;
+    this.requireConfirmation = true;
     this.speakBack = true;
     this.isSpeaking = false;
     this.awakeUntilMs = 0;
@@ -28,6 +36,8 @@ export class VoiceControl {
     this.restartTimer = null;
     this.awakeTimer = null;
     this.durationStopTimer = null;
+    this.pendingCommand = null;
+    this.confirmTimer = null;
     this.lastExecutedText = '';
     this.lastExecutedAtMs = 0;
 
@@ -49,7 +59,12 @@ export class VoiceControl {
       ring: id('voiceAlexaRing'),
       statusPill: id('voiceStatusPill'),
       heardText: id('voiceHeardText'),
+      confirmBox: id('voiceConfirmBox'),
+      confirmLabel: id('voiceConfirmLabel'),
+      btnConfirmYes: id('btnVoiceConfirmYes'),
+      btnConfirmNo: id('btnVoiceConfirmNo'),
       chkWakeWord: id('chkVoiceWakeWord'),
+      chkConfirm: id('chkVoiceConfirm'),
       chkContinuous: id('chkVoiceContinuous'),
       chkSpeakBack: id('chkVoiceSpeakBack'),
       textInput: id('voiceTextInput'),
@@ -66,6 +81,21 @@ export class VoiceControl {
       if (this.listening) {
         this.#renderStandbyPrompt();
       }
+    });
+
+    this.els.chkConfirm?.addEventListener('change', (e) => {
+      this.requireConfirmation = Boolean(e.target.checked);
+      if (!this.requireConfirmation && this.pendingCommand) {
+        this.#clearPendingConfirmation();
+      }
+    });
+
+    this.els.btnConfirmYes?.addEventListener('click', () => {
+      this.#confirmPendingCommand();
+    });
+
+    this.els.btnConfirmNo?.addEventListener('click', () => {
+      this.#cancelPendingCommand('Cancelada por botón');
     });
 
     this.els.chkContinuous?.addEventListener('change', (e) => {
@@ -123,6 +153,62 @@ export class VoiceControl {
       clearTimeout(this.awakeTimer);
       this.awakeTimer = null;
     }
+    this.#clearPendingConfirmation();
+  }
+
+  #clearPendingConfirmation() {
+    if (this.confirmTimer !== null) {
+      clearTimeout(this.confirmTimer);
+      this.confirmTimer = null;
+    }
+    this.pendingCommand = null;
+    this.els.confirmBox?.classList.add('d-none');
+  }
+
+  #requestConfirmation(parsed, originalText) {
+    this.#clearPendingConfirmation();
+    this.pendingCommand = { parsed, originalText };
+
+    const niceName = parsed.nombre.replace(/_/g, ' ');
+    if (this.els.confirmLabel) {
+      this.els.confirmLabel.textContent = `¿Ejecutar ${niceName}?`;
+    }
+    this.els.confirmBox?.classList.remove('d-none');
+    this.#setStatus('Confirmar', 'bg-warning text-dark');
+    if (this.els.heardText) {
+      this.els.heardText.textContent = `Entendí "${niceName}". Di "sí" o pulsa Confirmar (o "cancelar").`;
+    }
+    this.onAppLog?.(`[VOZ ${WAKE_WORD_NAME.toUpperCase()}] Esperando confirmación antes de ejecutar: ${parsed.nombre}.`);
+
+    if (this.listening) {
+      this.#setAwakeWindow(CONFIRM_TIMEOUT_MS);
+    }
+    this.confirmTimer = setTimeout(() => {
+      this.#cancelPendingCommand('Tiempo de confirmación agotado');
+    }, CONFIRM_TIMEOUT_MS);
+
+    this.#speak(`Entendí ${niceName.toLowerCase()}. ¿Confirmas?`);
+  }
+
+  async #confirmPendingCommand() {
+    if (!this.pendingCommand) return;
+    const { parsed, originalText } = this.pendingCommand;
+    this.#clearPendingConfirmation();
+    await this.#executeParsedCommand(parsed, originalText);
+  }
+
+  #cancelPendingCommand(reason = 'Orden cancelada') {
+    if (!this.pendingCommand) return;
+    const cancelledName = this.pendingCommand.parsed?.nombre || '';
+    this.#clearPendingConfirmation();
+    this.#setStatus('Cancelada', 'bg-secondary');
+    if (this.els.heardText) {
+      this.els.heardText.textContent = `${reason}${cancelledName ? ` (${cancelledName})` : ''}. Sin envío físico.`;
+    }
+    this.onAppLog?.(`[VOZ ${WAKE_WORD_NAME.toUpperCase()}] ${reason}${cancelledName ? `: ${cancelledName}` : ''}.`);
+    if (reason === 'Cancelada por voz') {
+      this.#speak('Orden cancelada');
+    }
   }
 
   onLeaveControl() {
@@ -173,6 +259,7 @@ export class VoiceControl {
     this.listening = true;
     this.wantContinuous = this.els.chkContinuous ? Boolean(this.els.chkContinuous.checked) : true;
     this.requireWakeWord = this.els.chkWakeWord ? Boolean(this.els.chkWakeWord.checked) : true;
+    this.requireConfirmation = this.els.chkConfirm ? Boolean(this.els.chkConfirm.checked) : true;
     this.awakeUntilMs = 0;
 
     this.#renderListeningVisual(true, false);
@@ -309,6 +396,19 @@ export class VoiceControl {
     const now = Date.now();
     const wake = detectWakeWord(text);
 
+    // 0. Si hay una orden esperando confirmación, procesa "sí/confirmar" o "no/cancelar" primero
+    if (this.pendingCommand) {
+      const decision = parseVoiceConfirmation(text);
+      if (decision === 'CONFIRM') {
+        await this.#confirmPendingCommand();
+        return;
+      }
+      if (decision === 'CANCEL') {
+        this.#cancelPendingCommand('Cancelada por voz');
+        return;
+      }
+    }
+
     // 1. Si dijo SOLO "Mickey" -> responde en automático y queda listo 10 s para la orden
     if (wake.hasWakeWord && wake.isWakeOnly) {
       this.#setAwakeWindow(AWAKE_WINDOW_MS);
@@ -347,6 +447,19 @@ export class VoiceControl {
 
     this.lastExecutedText = commandPhrase.toLowerCase();
     this.lastExecutedAtMs = now;
+
+    // Seguridad prioritaria: DETENER siempre ejecuta de inmediato sin esperar confirmación
+    const mustConfirm = this.els.chkConfirm ? Boolean(this.els.chkConfirm.checked) : this.requireConfirmation;
+    if (mustConfirm && parsed.commandKey !== 'DETENER') {
+      this.#requestConfirmation(parsed, text);
+      return;
+    }
+
+    this.#clearPendingConfirmation();
+    await this.#executeParsedCommand(parsed, text);
+  }
+
+  async #executeParsedCommand(parsed, originalText) {
     if (this.durationStopTimer !== null) {
       clearTimeout(this.durationStopTimer);
       this.durationStopTimer = null;
@@ -358,7 +471,7 @@ export class VoiceControl {
     }
 
     if (this.els.heardText) {
-      this.els.heardText.textContent = `"${text}" -> ${parsed.nombre} (registrado en Control y Monitoreo)`;
+      this.els.heardText.textContent = `"${originalText}" -> ${parsed.nombre} (registrado en Control y Monitoreo)`;
     }
     this.#setStatus(parsed.nombre, parsed.commandKey === 'DETENER' ? 'bg-danger' : 'bg-success');
 

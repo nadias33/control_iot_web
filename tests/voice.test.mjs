@@ -7,7 +7,8 @@ import {
   normalizeVoiceText,
   extractDurationMs,
   buildVoiceCatalogMap,
-  parseVoiceCommand
+  parseVoiceCommand,
+  parseVoiceConfirmation
 } from '../js/voice/voice-parser.js';
 
 const MOCK_CATALOG = [
@@ -95,4 +96,14 @@ test('parseVoiceCommand rechaza negaciones, ambigüedad y órdenes múltiples', 
     const out = parseVoiceCommand(phrase, catalog);
     assert.equal(out.valid, false, `Debió rechazar: ${phrase}`);
   }
+});
+
+test('parseVoiceConfirmation reconoce confirmaciones y cancelaciones habladas antes de ejecutar', () => {
+  for (const ok of ['sí', 'si', 'Confirmar', 'ok', 'Mickey sí', 'dale', 'ejecutar']) {
+    assert.equal(parseVoiceConfirmation(ok), 'CONFIRM', `Debió confirmar: ${ok}`);
+  }
+  for (const cancel of ['no', 'cancelar', 'mejor no', 'anular', 'Mickey cancelar']) {
+    assert.equal(parseVoiceConfirmation(cancel), 'CANCEL', `Debió cancelar: ${cancel}`);
+  }
+  assert.equal(parseVoiceConfirmation('gira derecha'), null);
 });

@@ -119,6 +119,21 @@ export function detectWakeWord(rawText) {
   };
 }
 
+const CONFIRM_YES_REGEX = /^(?:si|sip|claro|ok|okay|confirmo|confirmar|confirma|ejecuta|ejecutar|dale|adelante|hazlo|afirmativo|listo|va)$/;
+const CONFIRM_NO_REGEX = /^(?:no|nop|cancelar|cancela|anular|anula|olvidalo|mejor\s+no|negativo)$/;
+
+/**
+ * Interpreta una respuesta hablada o escrita de confirmación antes de ejecutar una orden.
+ * Devuelve 'CONFIRM', 'CANCEL' o null si no es una respuesta de confirmación.
+ */
+export function parseVoiceConfirmation(rawText) {
+  const cleaned = normalizeVoiceText(rawText);
+  if (!cleaned) return null;
+  if (CONFIRM_YES_REGEX.test(cleaned)) return 'CONFIRM';
+  if (CONFIRM_NO_REGEX.test(cleaned)) return 'CANCEL';
+  return null;
+}
+
 export function normalizeVoiceText(rawText) {
   let cleaned = String(rawText || '')
     .trim()

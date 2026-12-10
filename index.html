@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="./css/styles.css?v=20261208e">
+  <link rel="stylesheet" href="./css/styles.css?v=20261210a">
   <script type="importmap">
     {
       "imports": {
@@ -242,10 +242,22 @@
             Di "Mickey", "Mickey gira derecha", "Mickey girar cabina", "Mickey detente"
           </div>
 
+          <div id="voiceConfirmBox" class="voice-confirm-box d-none">
+            <span id="voiceConfirmLabel" class="text-warning fw-bold text-truncate">¿Ejecutar movimiento?</span>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              <button id="btnVoiceConfirmYes" type="button" class="btn btn-success btn-sm py-0 px-2 fw-bold" style="font-size: 0.62rem;">Confirmar</button>
+              <button id="btnVoiceConfirmNo" type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size: 0.62rem;">Cancelar</button>
+            </div>
+          </div>
+
           <div class="voice-alexa-options">
             <div class="form-check form-switch mb-0">
               <input id="chkVoiceWakeWord" class="form-check-input" type="checkbox" checked>
               <label class="form-check-label text-info fw-semibold" for="chkVoiceWakeWord">Solo "Mickey"</label>
+            </div>
+            <div class="form-check form-switch mb-0">
+              <input id="chkVoiceConfirm" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label text-warning fw-semibold" for="chkVoiceConfirm">Confirmar</label>
             </div>
             <div class="form-check form-switch mb-0">
               <input id="chkVoiceContinuous" class="form-check-input" type="checkbox" checked>
@@ -1600,6 +1612,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="./js/app.js?v=20261208e"></script>
+  <script type="module" src="./js/app.js?v=20261210a"></script>
 </body>
 </html>
