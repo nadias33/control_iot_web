@@ -10,9 +10,9 @@ Desarrollado por **Nadia Itzel Salvador · 2026**.
 ## 🌐 Enlaces del Proyecto
 
 * **Aplicación Web Pública (GitHub Pages):** [https://nadias33.github.io/control_iot_web/](https://nadias33.github.io/control_iot_web/)
-* **Documentación Swagger UI (AWS EC2 HTTPS):** [https://52.202.139.21:8000/docs](https://52.202.139.21:8000/docs)
-* **Salud API + RDS (`/health`):** [https://52.202.139.21:8000/health](https://52.202.139.21:8000/health)
-* **Canal WebSocket Seguro (WSS):** `wss://52.202.139.21:8000/ws/vehiculos/{id_vehiculo}`
+* **Documentación Swagger UI (AWS EC2 HTTPS TLS oficial):** [https://52-202-139-21.sslip.io/docs](https://52-202-139-21.sslip.io/docs)
+* **Salud API + RDS (`/health`):** [https://52-202-139-21.sslip.io/health](https://52-202-139-21.sslip.io/health)
+* **Canal WebSocket Seguro (WSS):** `wss://52-202-139-21.sslip.io/ws/vehiculos/{id_vehiculo}`
 * **Repositorio:** [https://github.com/nadias33/control_iot_web](https://github.com/nadias33/control_iot_web)
 
 ---
@@ -24,13 +24,13 @@ flowchart LR
   UI["Frontend ES6+ (Control | Gestos CV | Monitoreo | Admin)"]
   CV["MediaPipe Hand Landmarker (Local WASM, 21 pts x 2 manos)"]
   CMD["GestureEngine (puro) + CvCommandController (250ms / 200ms STOP)"]
-  API["FastAPI + RBAC (AWS EC2 :8000 HTTPS/WSS)"]
+  API["FastAPI + RBAC (AWS EC2 HTTPS/WSS via Caddy TLS :443 -> :8000)"]
   RDS[("Amazon RDS MySQL: vehiculo_iot (21 SPs + 4.3)")]
 
   CV --> CMD
   CMD -- "Modo Real Armado (REST POST + Bearer/Guest)" --> API
-  UI -- "REST HTTPS :8000" --> API
-  UI -- "WSS Único :8000 (/ws/vehiculos/{id})" --> API
+  UI -- "REST HTTPS :443" --> API
+  UI -- "WSS Único :443 (/ws/vehiculos/{id})" --> API
   API --> RDS
 ```
 
@@ -111,7 +111,7 @@ control_iot_frontend/
    ```
    Abrir `http://localhost:5500`.
 3. **Verificación externa de WSS (sin hardware) con Postman / wscat:**
-   Conectar a `wss://52.202.139.21:8000/ws/vehiculos/1` (o con `?token=<JWT>`) y enviar por pestaña `Gestos CV` cada gesto armado en modo real para verificar en el cliente externo los mensajes JSON `MOVIMIENTO_INDIVIDUAL` correlacionados en tiempo real.
+   Conectar a `wss://52-202-139-21.sslip.io/ws/vehiculos/1` (o con `?token=<JWT>`) y enviar por pestaña `Gestos CV` cada gesto armado en modo real para verificar en el cliente externo los mensajes JSON `MOVIMIENTO_INDIVIDUAL` correlacionados en tiempo real.
 
 ---
 

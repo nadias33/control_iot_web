@@ -1,19 +1,19 @@
 /**
  * Configuración centralizada de la aplicación de control IoT.
- * Apunta al servidor público AWS EC2 (HTTPS/WSS en puerto 8000).
+ * Apunta al servidor público AWS EC2 mediante HTTPS/WSS con certificado TLS oficial (Let's Encrypt).
  */
-export const API_BASE_URL = 'https://52.202.139.21:8000';
-export const WS_BASE_URL = 'wss://52.202.139.21:8000';
+export const API_BASE_URL = 'https://52-202-139-21.sslip.io';
+export const WS_BASE_URL = 'wss://52-202-139-21.sslip.io';
 
 export const CONFIG = {
   // Identificador del vehículo configurado en RDS
   VEHICLE_ID: 1,
 
-  // URLs base unificadas hacia AWS EC2
+  // URLs base unificadas hacia AWS EC2 (TLS oficial puerto 443 -> FastAPI :8000)
   API_BASE_URL,
   WS_BASE_URL,
 
-  // URL WebSocket Seguro (WSS puerto 8000) segregado por vehículo
+  // URL WebSocket Seguro (WSS TLS oficial) segregado por vehículo
   WS_URL: `${WS_BASE_URL}/ws/vehiculos/1`,
 
   getWsUrl(vehicleId = this.VEHICLE_ID, authOpts = {}) {
